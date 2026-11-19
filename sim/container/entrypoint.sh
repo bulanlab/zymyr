@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -eo pipefail
+source /opt/ros/jazzy/setup.bash
+source /opt/ros_ws/install/setup.bash
+source /opt/px4/build/px4_sitl_default/rootfs/gz_env.sh
+export PX4_SYS_AUTOSTART=4021 PX4_SIM_MODEL=gz_x500_flow
+export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=zymyr_cage HEADLESS=1
+export GZ_IP=127.0.0.1 ROS_LOCALHOST_ONLY=1 ZYMYR_SITL=1
+export PYTHONPATH="/opt/zymyr/sdk/python:/opt/zymyr:${PYTHONPATH:-}"
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+export XDG_RUNTIME_DIR=/tmp/zymyr-runtime
+export ZYMYR_TOKEN="${ZYMYR_TOKEN:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}"
+# SITL-only profile: no physical RC; never copy this setting onto a drone.
+export PX4_PARAM_COM_RC_IN_MODE=4 PX4_PARAM_COM_OF_LOSS_T=0.5 PX4_PARAM_COM_OBL_RC_ACT=4
+export PX4_PARAM_EKF2_OF_CTRL=1 PX4_PARAM_EKF2_RNG_CTRL=2 PX4_PARAM_EKF2_EV_CTRL=1
+export PX4_PARAM_MPC_XY_VEL_MAX=0.5 PX4_PARAM_MPC_Z_VEL_MAX_UP=0.5 PX4_PARAM_MPC_Z_VEL_MAX_DN=0.4
+mkdir -p "$XDG_RUNTIME_DIR" /opt/zymyr/logs
+chmod 700 "$XDG_RUNTIME_DIR"
+pids=()
+cleanup() {
+    trap - EXIT INT TERM
+    if ((${#pids[@]})); then
+        kill -TERM "${pids[@]}" 2>/dev/null || true
+        sleep 2
+        kill -KILL "${pids[@]}" 2>/dev/null || true
+        wait "${pids[@]}" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+start() {
+    local name="$1"; shift
+    "$@" > "/opt/zymyr/logs/$name.log" 2>&1 &
+    pids+=("$!")
+}
+start agent MicroXRCEAgent udp4 -p 8888
+start gazebo gz sim -s -r --headless-rendering /opt/zymyr/sim/worlds/cage.sdf
+(
+    cd /opt/px4/build/px4_sitl_default/rootfs
+    exec ../bin/px4 -d
+) > /opt/zymyr/logs/px4.log 2>&1 &
+pids+=("$!")
+start camera_bridge ros2 run ros_gz_bridge parameter_bridge \
+    '/zymyr/down/image@sensor_msgs/msg/Image[gz.msgs.Image' \
+    '/zymyr/down/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo' \
+    '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock' \
+    '/world/zymyr_cage/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V' \
+    --ros-args -r /world/zymyr_cage/dynamic_pose/info:=/zymyr/truth
+start vision ros2 run zymyr_bridge vision --ros-args -p use_sim_time:=true
+start led ros2 run zymyr_bridge led
+start supervisor python3 -m zymyr.server --backend px4 --log /opt/zymyr/logs/events.json
+python3 /opt/zymyr/sim/checks/ready.py "$@" &
+command_pid=$!
+pids+=("$command_pid")
+set +e
+wait -n -p finished_pid "${pids[@]}"
+status=$?
+set -e
+if [[ "$finished_pid" != "$command_pid" ]]; then
+    echo "A required process exited before the requested command finished" >&2
+    status=1
+fi
+if ((status != 0)); then
+    for log in /opt/zymyr/logs/*.log; do
+        echo "$log" >&2
+        tail -n 60 "$log" >&2
+    done
+fi
+exit "$status"

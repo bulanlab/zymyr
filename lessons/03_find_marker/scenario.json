@@ -1,0 +1,11 @@
+{
+  "id": "03_find_marker",
+  "module": "examples.find_marker",
+  "world": "zymyr_cage",
+  "languages": [
+    "kk",
+    "ru",
+    "en"
+  ],
+  "status": "awaiting_sitl"
+}

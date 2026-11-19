@@ -1,0 +1,11 @@
+{
+  "id": "01_first_takeoff",
+  "module": "examples.takeoff_land",
+  "world": "zymyr_cage",
+  "languages": [
+    "kk",
+    "ru",
+    "en"
+  ],
+  "status": "awaiting_sitl"
+}

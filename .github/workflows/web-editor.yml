@@ -1,0 +1,52 @@
+name: Blockly editor
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ZYMYR_URL: http://127.0.0.1:18080
+      ZYMYR_TOKEN: browser-test-credential-never-for-deployment
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -e './sdk/python[test]'
+      - run: npm install --prefix /tmp/zymyr-web playwright@1.62.1
+      - run: /tmp/zymyr-web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify browser against explicit test double
+        env:
+          NODE_PATH: /tmp/zymyr-web/node_modules
+        run: |
+          mkdir -p artifacts/web
+          python -m zymyr.server --backend test --port 18080 --log artifacts/web/events.json > artifacts/web/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          from urllib.request import urlopen
+          for _ in range(100):
+              try:
+                  with urlopen('http://127.0.0.1:18080/editor', timeout=1) as response:
+                      assert response.status == 200
+                  break
+              except OSError:
+                  time.sleep(.1)
+          else:
+              raise SystemExit('Test service did not start')
+          PY
+          node web/tests/editor.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-editor-test-double-evidence
+          path: artifacts/web
+          if-no-files-found: error

@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh BULAN ZYMYR host inventory
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=zymyr-health.service
+
+[Install]
+WantedBy=timers.target

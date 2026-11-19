@@ -1,0 +1,11 @@
+site_name: BULAN ZYMYR
+site_description: Open educational autonomous drone
+site_url: https://bulanlab.github.io/zymyr/
+theme:
+  name: material
+  language: en
+nav:
+  - Қазақша: kk/index.md
+  - Русский: ru/index.md
+  - English: en/index.md
+  - SDK: en/sdk.md

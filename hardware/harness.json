@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "hardware_revision": null,
+  "battery_datasheet": null,
+  "power_budget_review": null,
+  "release_reviewer": null,
+  "cables": [
+    {
+      "id": "H01",
+      "from": "Pixhawk TELEM1",
+      "to": "Pi GPIO UART",
+      "purpose": "3.3 V UART and ground",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H02",
+      "from": "Pixhawk CAN1",
+      "to": "H-Flow",
+      "purpose": "DroneCAN and sensor power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H03",
+      "from": "PM02 signal connector",
+      "to": "Pixhawk POWER1",
+      "purpose": "Flight controller power and analog measurement",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H04",
+      "from": "RP4TD",
+      "to": "Pixhawk RC IN",
+      "purpose": "Verified SBUS output and receiver power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H05",
+      "from": "Pixhawk AUX1",
+      "to": "ESC 1",
+      "purpose": "Motor signal and ground",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H06",
+      "from": "Pixhawk AUX2",
+      "to": "ESC 2",
+      "purpose": "Motor signal and ground",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H07",
+      "from": "Pixhawk AUX3",
+      "to": "ESC 3",
+      "purpose": "Motor signal and ground",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H08",
+      "from": "Pixhawk AUX4",
+      "to": "ESC 4",
+      "purpose": "Motor signal and ground",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H09",
+      "from": "UBEC protected output",
+      "to": "Pi power input",
+      "purpose": "Computer power; harness design pending",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H10",
+      "from": "Pi USB",
+      "to": "B0292 DOWN",
+      "purpose": "UVC camera",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H11",
+      "from": "Pi USB",
+      "to": "B0385 FRONT",
+      "purpose": "UVC camera",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "H12",
+      "from": "Pi FAN",
+      "to": "Active Cooler",
+      "purpose": "Stock fan cable",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P01",
+      "from": "BULAN battery",
+      "to": "PM02 input",
+      "purpose": "Main battery power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P02",
+      "from": "PM02 output",
+      "to": "Distribution",
+      "purpose": "Measured power distribution",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P03",
+      "from": "Distribution",
+      "to": "ESC 1",
+      "purpose": "ESC power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P04",
+      "from": "Distribution",
+      "to": "ESC 2",
+      "purpose": "ESC power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P05",
+      "from": "Distribution",
+      "to": "ESC 3",
+      "purpose": "ESC power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P06",
+      "from": "Distribution",
+      "to": "ESC 4",
+      "purpose": "ESC power",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "P07",
+      "from": "Distribution through branch protection",
+      "to": "UBEC input",
+      "purpose": "Protected computer branch",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "M01",
+      "from": "ESC 1",
+      "to": "Motor 1",
+      "purpose": "Three phase motor wiring",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "M02",
+      "from": "ESC 2",
+      "to": "Motor 2",
+      "purpose": "Three phase motor wiring",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "M03",
+      "from": "ESC 3",
+      "to": "Motor 3",
+      "purpose": "Three phase motor wiring",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    },
+    {
+      "id": "M04",
+      "from": "ESC 4",
+      "to": "Motor 4",
+      "purpose": "Three phase motor wiring",
+      "length_mm": null,
+      "wire_spec": null,
+      "connector_spec": null,
+      "pin_map_review": null,
+      "continuity_evidence": null
+    }
+  ]
+}

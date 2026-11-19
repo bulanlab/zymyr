@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zymyr"
+version = "0.1.0a1"
+description = "BULAN ZYMYR educational drone SDK and mission supervisor"
+requires-python = ">=3.9"
+license = {text = "Apache-2.0"}
+authors = [{name = "BULAN Lab"}]
+dependencies = []
+
+[project.optional-dependencies]
+vision = ["numpy>=1.24,<3", "opencv-contrib-python-headless>=4.8,<5"]
+test = ["pytest>=8,<9"]
+
+[project.scripts]
+zymyr-server = "zymyr.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["zymyr*"]
+
+[tool.setuptools.package-data]
+zymyr = ["static/*.html", "static/*.js", "static/*.css", "static/vendor/blockly/*", "static/vendor/blockly/media/*"]

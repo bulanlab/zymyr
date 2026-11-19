@@ -1,0 +1,31 @@
+{
+  "package": "blockly",
+  "version": "12.3.1",
+  "license": "Apache-2.0",
+  "files": {
+    "LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source": "https://raw.githubusercontent.com/google/blockly/blockly-v12.3.1/LICENSE"
+    },
+    "blockly_compressed.js": {
+      "sha256": "b4e77240bcf99902629350ece662db353a2422ea434f39c112c56c463f9876be",
+      "source": "https://unpkg.com/blockly@12.3.1/blockly_compressed.js"
+    },
+    "en.js": {
+      "sha256": "d239bc6944edb3453125babd42159ac8e71c5d20183a4e3280df76ad7817f9cf",
+      "source": "https://unpkg.com/blockly@12.3.1/msg/en.js"
+    },
+    "media/sprites.png": {
+      "sha256": "6be49176dc8bef41c97958e02903c77c5e298b8dc26d2a09905851bfb73cc459",
+      "source": "https://unpkg.com/blockly@12.3.1/media/sprites.png"
+    },
+    "media/sprites.svg": {
+      "sha256": "862de0ee081fa9baf504e673736d7446439c15246452258cab964a82566ef40f",
+      "source": "https://unpkg.com/blockly@12.3.1/media/sprites.svg"
+    },
+    "ru.js": {
+      "sha256": "9297d2a0f1a5b153977aaee349c7ba8e5081921591d2039715eb0cb24c8804bf",
+      "source": "https://unpkg.com/blockly@12.3.1/msg/ru.js"
+    }
+  }
+}

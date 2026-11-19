@@ -1,0 +1,41 @@
+# SDK v0.1 contract
+
+Status: implemented alpha interface; PX4 integration awaits acceptance. Supported deployment target is Python 3.12 / Ubuntu 24.04. Core code also supports Python 3.9 for local validation; this does not change the target image.
+
+## Coordinates and commands
+
+Metres, seconds, radians. `map` is fixed ENU, centred on the supplied floor map; positive yaw rotates counterclockwise around up. `body` is a relative FLU displacement resolved once, when the command is accepted. All flight commands block until measured arrival or failure. Convex rectangular geofence checks occur in the supervisor after frame conversion. The configured volume refers to the aircraft centre and must be inset from physical walls by aircraft extent plus a validated stopping margin.
+
+| Method | Contract |
+| --- | --- |
+| `takeoff(z)` | Landed-only; 0.3–1.5 m by default; fresh pose and sufficient battery required |
+| `navigate(x,y,z,speed=0.5,frame_id='map')` | Airborne-only; speed must be positive and ≤0.5 m/s; target rejected outside fence |
+| `land()` | Cancel active motion and request PX4 landing; wait for landed and disarmed |
+| `emergency_stop()` | Latch stop, request controlled landing, return request acknowledgement; never motor kill |
+| `get_position()` | Return fresh valid `Position(x,y,z,yaw)` or raise |
+| `wait_arrival(timeout=None)` | Wait for the last command; SDK deadline requests landing |
+| `set_yaw(yaw)` | Airborne-only yaw goal; arrival includes heading tolerance |
+| `set_led(color,effect='solid')` | red/green/blue/white/off; only solid implemented; asynchronous display request |
+| `find_marker(id)` | Fresh observed marker in supplied map, not an arbitrary unknown marker pose; raises if absent/stale |
+
+`photo()` and asynchronous flight command handles are not implemented. Calling them must not be documented as available. Context exit requests landing if still airborne. A failed context requests stop; the supervisor's client lease independently expires if communication fails. A new session requires reset after landing; this prevents silent restart.
+
+## Safety implementation boundaries
+
+Single owner, serialized commands, idempotent request IDs within a session, finite-number validation, preflight checks, lease timeout, command deadline, landing latch and mode-loss relinquishment are implemented. Defaults of 0.5 s telemetry age, 2 s lease timeout, 45 s command deadline, 0.12 m arrival radius and 0.5 s arrival dwell are engineering starting values; not flight-validated limits.
+
+Setpoint movement is bounded by requested speed and PX4 gets speed parameters as well. This is not proof that actual speed or stopping distance satisfies the limit: measure the physical trajectory. Yaw slew is delegated to PX4 and needs separate tuning.
+
+The HTTP service binds to loopback only. A random bearer credential is required. The prototype has one trusted operator role, including reset; teacher/student role separation, password storage, approval tied to program hash and untrusted-code isolation are NOT implemented. Do not expose the service to a school network as-is. DDS access is not authenticated by this credential. Production remote access requires a gateway and isolation of student processes from DDS and hardware devices.
+
+The backend currently requires the explicit SITL environment flag. That flag is an operational guard, not a security boundary. Hardware release requires the acceptance gates in HANDOFF.md.
+
+Map pose is computed from camera pixels and published to PX4 external vision; optical flow and range remain PX4 inputs. The first model assumes the fixed simulator camera extrinsic and map/world alignment. Physical calibration, planar-pose ambiguity, observation outliers, covariance and timing need acceptance before hardware use.
+
+## Error codes
+
+`AUTH`, `SESSION`, `BUSY`, `INVALID_ARGUMENT`, `GEOFENCE`, `SPEED_LIMIT`, `FRAME`, `POSITION_INVALID`, `STALE_TELEMETRY`, `BATTERY_LOW`, `NOT_FLYING`, `ALREADY_FLYING`, `STOP_LATCHED`, `TIMEOUT`, `CONNECTION`, `MARKER_NOT_FOUND`. During execution, lease loss, geofence breach or loss of control may finish a command with a corresponding failure code. These codes are stable machine-readable values; UI translation belongs in kk/ru/en message catalogues.
+
+## Version and source verification
+
+ROS 2 Jazzy and PX4 1.17 integration follows the official [PX4 ROS 2 guide](https://docs.px4.io/v1.17/en/ros2/user_guide) and [offboard example](https://docs.px4.io/v1.17/en/ros2/offboard_control). The adapter derives versioned DDS topic suffixes from message constants. Source commits are pinned in sim/Dockerfile; the base image digest and apt snapshot remain unpinned and must be frozen after the first successful acceptance build.

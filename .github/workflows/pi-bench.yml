@@ -1,0 +1,28 @@
+name: Raspberry Pi bench payload
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  payload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'pytest>=8,<9'
+      - run: python -m pytest tests/test_pi_bench.py -v --junitxml=artifacts/pi-bench-tests.xml
+      - name: Verify systemd unit syntax on Linux
+        run: systemd-analyze verify image/systemd/zymyr-health.service image/systemd/zymyr-health.timer
+      - run: python image/build_bench.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-bench-payload-not-flight-image
+          path: |
+            artifacts/zymyr-pi-bench.tar.gz
+            artifacts/zymyr-pi-bench.tar.gz.sha256
+            artifacts/pi-bench-tests.xml
+          if-no-files-found: error
