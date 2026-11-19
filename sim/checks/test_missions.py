@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import threading
 import time
+import uuid
 import pytest
 
 pytestmark=pytest.mark.sitl
@@ -20,6 +21,7 @@ from rclpy.qos import qos_profile_sensor_data
 from zymyr import Drone
 from zymyr_bridge.backend import topic
 from sim.checks.ready import wait_ready
+from sim.checks.evidence import validate_truth, validate_gnss
 
 
 @pytest.fixture(scope="module")
@@ -34,36 +36,79 @@ def monitor():
                 p=t.transform.translation
                 samples.append((time.monotonic(),p.x,p.y,p.z))
     node.create_subscription(TFMessage,"/zymyr/truth",pose,qos_profile_sensor_data)
-    node.create_subscription(String,"/zymyr/vision",lambda m:visions.append(json.loads(m.data)),10)
+    node.create_subscription(String,"/zymyr/vision",lambda m:visions.append((time.monotonic(),json.loads(m.data))),10)
     node.create_subscription(EstimatorStatusFlags,topic("out","estimator_status_flags",EstimatorStatusFlags),
-                             lambda m:gps.append(bool(m.cs_gnss_pos or m.cs_gnss_vel)),qos_profile_sensor_data)
+                             lambda m:gps.append((time.monotonic(),bool(m.cs_gnss_pos or m.cs_gnss_vel))),qos_profile_sensor_data)
     executor=rclpy.executors.SingleThreadedExecutor();executor.add_node(node)
     worker=threading.Thread(target=executor.spin,daemon=True);worker.start()
     yield samples,visions,gps
     executor.shutdown();worker.join(timeout=3);node.destroy_node();rclpy.shutdown()
 
 
-@pytest.mark.parametrize("name",["takeoff_land","square","marker_route","find_marker"])
-def test_mission(name,monitor):
+def prepare_origin(monitor):
+    """Return by the normal safety-controlled API, never teleport the model."""
     wait_ready()
-    control=Drone();control._request("reset")
+    control = Drone()
+    control._request("reset")
+    samples = monitor[0]
+    deadline = time.monotonic()+5
+    while not samples or time.monotonic()-samples[-1][0] > .5:
+        if time.monotonic() >= deadline:
+            pytest.fail("No independent pose for mission preparation")
+        time.sleep(.05)
+    if math.hypot(samples[-1][1], samples[-1][2]) > .1:
+        with Drone() as drone:
+            drone.takeoff(.8)
+            drone.navigate(0, 0, .8, speed=.3)
+            drone.land()
+        control._request("reset")
+        deadline = time.monotonic()+5
+        while time.monotonic() < deadline:
+            if (time.monotonic()-samples[-1][0] <= .5
+                    and math.hypot(samples[-1][1], samples[-1][2]) <= .12):
+                break
+            time.sleep(.05)
+        else:
+            pytest.fail("Independent observer did not confirm return to origin")
+
+
+@pytest.mark.parametrize("name",["takeoff_land","square","marker_route","find_marker"])
+def test_mission(name,monitor,lesson=None):
+    prepare_origin(monitor)
     samples,visions,gps=monitor
-    before=len(samples);vision_before=len(visions)
-    with Drone() as drone:
-        result=importlib.import_module("examples."+name).run(drone)
-        state=drone._request("status")
-        assert state["landed"] and not state["armed"]
-        if name=="find_marker":assert result is True
-    flight=samples[before:]
-    Path("/opt/zymyr/logs").mkdir(parents=True,exist_ok=True)
-    Path("/opt/zymyr/logs/"+name+"-truth.json").write_text(json.dumps(flight))
-    assert len(flight)>20,"Independent Gazebo ground-truth observer received too few samples"
-    assert max(p[3] for p in flight)>.5,"Aircraft did not actually take off"
-    assert max(p[3] for p in flight)<1.65
-    assert all(abs(p[1])<1.7 and abs(p[2])<1.7 for p in flight)
-    assert gps and not any(gps),"GNSS was fused or estimator flags are missing"
+    deadline=time.monotonic()+5
+    while not samples or time.monotonic()-samples[-1][0]>.5:
+        if time.monotonic()>=deadline:
+            pytest.fail("No fresh independent ground pose before takeoff")
+        time.sleep(.05)
+    ground_z=samples[-1][3]
+    started=time.monotonic()
+    evidence_dir=Path("/opt/zymyr/logs/missions")/(name+"-"+uuid.uuid4().hex[:8])
+    evidence_dir.mkdir(parents=True)
+    try:
+        with Drone() as drone:
+            result=importlib.import_module("examples."+name).run(drone)
+            state=drone._request("status")
+            assert state["telemetry_fresh"] and state["landed"] and not state["armed"]
+            if name=="find_marker":assert result is True
+            if lesson is not None:
+                # Read before releasing the session so feedback belongs to this attempt.
+                report=drone.lesson_report(lesson, language="en")
+                (evidence_dir/"lesson-report.json").write_text(json.dumps(report))
+                assert report["status"]=="passed", report
+    finally:
+        ended=time.monotonic()
+        flight=[p for p in samples if started<=p[0]<=ended]
+        flight_vision=[p for p in visions if started<=p[0]<=ended]
+        flight_gps=[p for p in gps if started<=p[0]<=ended]
+        # Keep observations even when the mission raises; never reuse another run's evidence.
+        for label,data in (("truth",flight),("vision",flight_vision),("gnss",flight_gps)):
+            (evidence_dir/(label+".json")).write_text(json.dumps(data))
+        (evidence_dir/"window.json").write_text(json.dumps(dict(started=started,ended=ended,ground_z=ground_z)))
+    validate_truth(flight,started,ended,ground_z)
+    validate_gnss(flight_gps,started,ended)
     if name in ("marker_route","find_marker"):
-        assert len(visions)>vision_before,"No camera-derived map pose received"
+        assert flight_vision,"No camera-derived map pose received during this mission"
     if name=="square":
         remaining=flight
         for x,y in [(0.6,0),(0.6,0.6),(0,0.6),(0,0)]:

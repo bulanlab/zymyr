@@ -4,4 +4,4 @@ from sim.checks.test_missions import monitor, test_mission as _verify
 pytestmark = pytest.mark.sitl
 
 def test_reference_lesson(monitor):
-    _verify("takeoff_land", monitor)
+    _verify("takeoff_land", monitor, lesson="01_first_takeoff")

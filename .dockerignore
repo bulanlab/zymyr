@@ -6,3 +6,11 @@ reports
 **/__pycache__
 .pytest_cache
 *.zip
+
+# Local installation and documentation output must never enter the image.
+**/build
+**/dist
+**/*.egg-info
+**/.venv
+**/node_modules
+site

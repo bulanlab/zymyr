@@ -58,9 +58,10 @@ def main():
                   commands=[], tests=None)
     # Source fingerprint without environment variables, usernames or credentials.
     report['source_sha256'] = {str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
-        for directory in ('sdk','ros2','sim','lessons','examples','config','tools')
-        for p in (ROOT/directory).rglob('*') if p.is_file() and '__pycache__' not in p.parts}
-    for name in ('compose.yaml','pytest.ini'):
+        for directory in ('sdk','ros2','sim','lessons','examples','config','tools','tests')
+        for p in (ROOT/directory).rglob('*') if p.is_file() and not {'__pycache__','build','dist','.venv','node_modules','.pytest_cache'}.intersection(p.parts)
+        and not any(part.endswith('.egg-info') for part in p.parts)}
+    for name in ('compose.yaml','pytest.ini','.dockerignore'):
         report['source_sha256'][name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
     try:
         stages = [('docker-version',['docker','version']),('compose-version',['docker','compose','version']),
@@ -68,7 +69,7 @@ def main():
         if not args.skip_build:
             stages.append(('build',compose+['build','sim']))
         stages += [('image',compose+['images','--format','json']),
-                   ('sitl',compose+['run','--rm','sim','python3','-m','pytest','-m','sitl','-v',
+                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','-m','sitl','-v',
                      '--junitxml=/opt/zymyr/logs/sitl.xml'])]
         for name,command in stages:
             report['commands'].append(command)

@@ -25,6 +25,9 @@ cleanup() {
         kill -KILL "${pids[@]}" 2>/dev/null || true
         wait "${pids[@]}" 2>/dev/null || true
     fi
+    python3 /opt/zymyr/tools/collect_sitl_logs.py > /opt/zymyr/logs/collection.log 2>&1 || {
+        echo "Flight log export failed; inspect collection.log" >&2
+    }
 }
 trap cleanup EXIT
 trap 'exit 130' INT
