@@ -117,6 +117,23 @@ class PX4Backend:
                     result.received=-math.inf
             return result
 
+    def diagnostics(self):
+        """Report actual reception state without changing preflight decisions."""
+        with self.lock:
+            now = time.monotonic()
+            channels = {}
+            for cls, name in ((VehicleLocalPosition, "vehicle_local_position"),
+                              (VehicleStatus, "vehicle_status"),
+                              (VehicleLandDetected, "vehicle_land_detected"),
+                              (BatteryStatus, "battery_status")):
+                path = topic("out", name, cls)
+                received = self.fresh.get(name)
+                channels[name] = dict(topic=path,
+                    age=None if received is None else now-received,
+                    timestamp=self.stamps.get(name),
+                    publishers=self.node.count_publishers(path))
+            return dict(channels=channels, executor_alive=self.thread.is_alive())
+
     def timestamp(self): return self.node.get_clock().now().nanoseconds//1000
 
     def command(self,command,**params):

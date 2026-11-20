@@ -284,11 +284,15 @@ class Supervisor:
     def status(self):
         with self.lock:
             t = self.backend.telemetry()
-            return dict(state=self.state, latched=self.latched, reason=self.reason,
+            result = dict(state=self.state, latched=self.latched, reason=self.reason,
                         position=dict(x=t.xyz[0], y=t.xyz[1], z=t.xyz[2], yaw=t.yaw),
                         telemetry_fresh=self.clock()-t.received <= self.limits.telemetry_age,
                         position_valid=t.valid, battery=t.battery, landed=t.landed,
                         armed=t.armed, command=dict(self.command) if self.command else None)
+            diagnostics = getattr(self.backend, "diagnostics", None)
+            if diagnostics is not None:
+                result["diagnostics"] = diagnostics()
+            return result
 
     def result(self, session, command_id):
         with self.lock:
