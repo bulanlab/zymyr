@@ -100,3 +100,9 @@
 Run 44686313057, source 84b3ebe, archive sitl-evidence.zip: Docker build completed and exported image sha256:2886eab2e78dcfcb362b4c07cc36bdc28116930f62263c34d2e814990def1606. Runtime failed before pytest: Gazebo CLI listed transport commands but no sim command. The package manifest includes gz-harmonic and gz-sim8-cli 8.15.0; ROS gz-tools/transport vendor packages are also installed. No SITL JUnit or flight success exists.
 
 Fix candidate: add /usr/share/gz to GZ_CONFIG_PATH after ROS setup, preserving existing paths. Add a Harmonic CLI version gate in build and startup. Mixed installation command discovery is documented at https://github.com/gazebosim/gz-launch#known-issue-of-command-line-tools. The environment fix and shell syntax are checked locally; successful runtime requires the next Linux CI run.
+
+## Второй журнал Linux CI, 20 ноября 2026
+
+Архив sitl-evidence (1).zip, прогон 20261120T070319Z-919317b6: исправление CLI подтверждено (8.15.0), ROS-мосты созданы. PX4 завершил запуск по тайм-ауту ожидания scene/info; gazebo.log пуст. Полётные тесты не начались. Конкретная причина недоступности сервиса из этого журнала не установлена.
+
+Исправлен отдельный найденный дефект генератора: явный список плагинов мира теперь переносится из server.config закреплённой версии PX4-gazebo-models, включая IMU и OpticalFlowSystem, вместо четырёх вручную перечисленных систем. Добавлены подробный вывод Gazebo и проверка scene/info перед запуском PX4. Это кандидат для следующего CI, не подтверждение успешного полёта.

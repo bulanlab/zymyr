@@ -1,5 +1,6 @@
 """Create a local cage world and add a downward camera to upstream x500_flow."""
 import argparse
+import copy
 import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -27,9 +28,20 @@ def generate(source,output,map_file):
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     tree=ET.parse(Path(source)/"worlds/default.sdf")
     world=tree.getroot().find("world");world.set("name","zymyr_cage")
-    for name,filename in [("Physics","physics"),("UserCommands","user-commands"),("SceneBroadcaster","scene-broadcaster"),("Sensors","sensors")]:
-        plugin=ET.SubElement(world,"plugin",filename="gz-sim-"+filename+"-system",name="gz::sim::systems::"+name)
-        if name=="Sensors":ET.SubElement(plugin,"render_engine").text="ogre2"
+    # Explicit world plugins override Gazebo's default server plugin list.
+    # Preserve the pinned PX4 sensor and optical-flow systems, including settings.
+    plugins=ET.parse(Path(source)/"server.config").findall("./plugins/plugin")
+    if not plugins:
+        raise ValueError("PX4 server.config contains no plugins")
+    for original in plugins:
+        if original.get("entity_type") != "world":
+            continue
+        plugin=copy.deepcopy(original)
+        plugin.attrib.pop("entity_type",None)
+        plugin.attrib.pop("entity_name",None)
+        existing=world.find("plugin[@name='"+plugin.get("name","")+"']")
+        if existing is None:
+            world.append(plugin)
     for name,xyz,size in [("west",(-2.1,0,1.2),(.05,4.2,2.4)),("east",(2.1,0,1.2),(.05,4.2,2.4)),
                          ("north",(0,2.1,1.2),(4.2,.05,2.4)),("south",(0,-2.1,1.2),(4.2,.05,2.4)),
                          ("roof",(0,0,2.4),(4.2,4.2,.05))]:

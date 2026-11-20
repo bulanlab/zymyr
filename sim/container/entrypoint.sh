@@ -50,7 +50,28 @@ start() {
     pids+=("$!")
 }
 start agent MicroXRCEAgent udp4 -p 8888
-start gazebo gz sim -s -r --headless-rendering /opt/zymyr/sim/worlds/cage.sdf
+start gazebo stdbuf -oL -eL gz sim -v 4 -s -r --headless-rendering /opt/zymyr/sim/worlds/cage.sdf
+# PX4 has a short internal startup timeout. Wait for its actual prerequisite
+# before launching it; this changes startup sequencing, never flight limits.
+gazebo_pid=${pids[1]}
+world_ready=false
+for attempt in {1..60}; do
+    if ! kill -0 "$gazebo_pid" 2>/dev/null; then
+        echo "Gazebo exited during world initialization" >&2
+        break
+    fi
+    timeout 3 gz service -i --service /world/zymyr_cage/scene/info > /opt/zymyr/logs/world-discovery.log 2>&1 || true
+    if grep -q 'Service providers' /opt/zymyr/logs/world-discovery.log; then
+        world_ready=true
+        break
+    fi
+    sleep 1
+done
+if [[ "$world_ready" != true ]]; then
+    cat /opt/zymyr/logs/world-discovery.log /opt/zymyr/logs/gazebo.log >&2
+    echo "Gazebo scene service unavailable; PX4 was not started" >&2
+    exit 1
+fi
 (
     cd /opt/px4/build/px4_sitl_default/rootfs
     exec ../bin/px4 -d

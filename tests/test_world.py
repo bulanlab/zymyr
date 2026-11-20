@@ -15,6 +15,12 @@ class WorldTests(unittest.TestCase):
             root=Path(directory)
             (root/'worlds').mkdir();(root/'models/x500_flow').mkdir(parents=True)
             (root/'worlds/default.sdf').write_text('<sdf version="1.9"><world name="default"/></sdf>')
+            (root/'server.config').write_text(
+                '<server_config><plugins>'
+                '<plugin entity_name="*" entity_type="world" filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>'
+                '<plugin entity_name="*" entity_type="world" filename="libOpticalFlowSystem.so" name="custom::OpticalFlowSystem"/>'
+                '<plugin entity_name="*" entity_type="world" filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>'
+                '</plugins></server_config>')
             model=root/'models/x500_flow/model.sdf'
             model.write_text('<sdf version="1.9"><model name="x500_flow"><link name="base_link"/></model></sdf>')
             config=root/'map.json'
@@ -24,3 +30,8 @@ class WorldTests(unittest.TestCase):
             world=ET.parse(root/'out/cage.sdf')
             self.assertIsNotNone(world.find('.//model[@name="roof"]/link/collision'))
             self.assertIsNotNone(world.find('.//model[@name="tag_0_white"]'))
+
+            self.assertIsNotNone(world.find('.//plugin[@name="gz::sim::systems::Imu"]'))
+            self.assertEqual(len(world.findall('.//plugin[@name="custom::OpticalFlowSystem"]')),1)
+            self.assertEqual(world.find('.//plugin/render_engine').text,'ogre2')
+            self.assertTrue(all('entity_type' not in p.attrib for p in world.findall('.//plugin')))
