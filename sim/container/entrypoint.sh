@@ -20,12 +20,19 @@ chmod 700 "$XDG_RUNTIME_DIR"
 # Fail before starting flight processes when CLI discovery is incomplete.
 {
     command -v gz
-    printf 'GZ_CONFIG_PATH=%s\n' "$GZ_CONFIG_PATH"
+    printf 'Gazebo CLI uses an isolated system-library environment\n'
     gz sim --versions || true
 } > /opt/zymyr/logs/gazebo-cli.log 2>&1
 if ! grep -Eq '(^|[^0-9])8\.[0-9]+' /opt/zymyr/logs/gazebo-cli.log; then
     cat /opt/zymyr/logs/gazebo-cli.log >&2
     echo "Gazebo Harmonic CLI is unavailable" >&2
+    exit 1
+fi
+# Resolve transport symbols eagerly, before waiting for a world service.
+if ! LD_BIND_NOW=1 /opt/zymyr/sim/container/system-exec.sh \
+    /usr/libexec/gz/transport13/gz-transport-service --version \
+    > /opt/zymyr/logs/gazebo-transport.log 2>&1; then
+    cat /opt/zymyr/logs/gazebo-transport.log >&2
     exit 1
 fi
 pids=()
@@ -74,7 +81,7 @@ if [[ "$world_ready" != true ]]; then
 fi
 (
     cd /opt/px4/build/px4_sitl_default/rootfs
-    exec ../bin/px4 -d
+    exec /opt/zymyr/sim/container/system-exec.sh ../bin/px4 -d
 ) > /opt/zymyr/logs/px4.log 2>&1 &
 pids+=("$!")
 start camera_bridge ros2 run ros_gz_bridge parameter_bridge \

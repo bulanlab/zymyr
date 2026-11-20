@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eu
+container_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$container_dir/system-exec.sh" /usr/bin/gz "$@"

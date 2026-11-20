@@ -1,3 +1,5 @@
-# Source after ROS setup: the ROS vendor CLI must also discover system Harmonic.
-# Preserve ROS command paths for the bridge and add the OSRF Debian configs.
-export GZ_CONFIG_PATH="/usr/share/gz${GZ_CONFIG_PATH:+:$GZ_CONFIG_PATH}"
+# Source after ROS setup. Every gz subprocess, including PX4 and LED requests,
+# uses a system-library child environment; the calling ROS environment is intact.
+zymyr_container_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH="$zymyr_container_dir/bin:$PATH"
+unset zymyr_container_dir
