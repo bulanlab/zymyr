@@ -52,6 +52,11 @@ COPY lessons /opt/zymyr/lessons
 COPY tests /opt/zymyr/tests
 COPY pytest.ini /opt/zymyr/pytest.ini
 COPY sim /opt/zymyr/sim
+# Test the same sourced environment used at runtime, not the bare build shell.
+RUN source /opt/ros/jazzy/setup.bash && source /opt/ros_ws/install/setup.bash \
+    && source /opt/px4/build/px4_sitl_default/rootfs/gz_env.sh \
+    && source /opt/zymyr/sim/container/gazebo-env.sh \
+    && gz sim --versions | grep -E '(^|[^0-9])8\.[0-9]+'
 RUN PYTHONPATH=/opt/zymyr/sdk/python python3 /opt/zymyr/tools/generate_world.py --source /opt/px4/Tools/simulation/gz \
     --output /opt/zymyr/sim/worlds --map /opt/zymyr/config/markers.json
 RUN chmod +x /opt/zymyr/sim/container/entrypoint.sh

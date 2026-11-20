@@ -3,6 +3,7 @@ set -eo pipefail
 source /opt/ros/jazzy/setup.bash
 source /opt/ros_ws/install/setup.bash
 source /opt/px4/build/px4_sitl_default/rootfs/gz_env.sh
+source /opt/zymyr/sim/container/gazebo-env.sh
 export PX4_SYS_AUTOSTART=4021 PX4_SIM_MODEL=gz_x500_flow
 export PX4_GZ_STANDALONE=1 PX4_GZ_WORLD=zymyr_cage HEADLESS=1
 export GZ_IP=127.0.0.1 ROS_LOCALHOST_ONLY=1 ZYMYR_SITL=1
@@ -16,6 +17,17 @@ export PX4_PARAM_EKF2_OF_CTRL=1 PX4_PARAM_EKF2_RNG_CTRL=2 PX4_PARAM_EKF2_EV_CTRL
 export PX4_PARAM_MPC_XY_VEL_MAX=0.5 PX4_PARAM_MPC_Z_VEL_MAX_UP=0.5 PX4_PARAM_MPC_Z_VEL_MAX_DN=0.4
 mkdir -p "$XDG_RUNTIME_DIR" /opt/zymyr/logs
 chmod 700 "$XDG_RUNTIME_DIR"
+# Fail before starting flight processes when CLI discovery is incomplete.
+{
+    command -v gz
+    printf 'GZ_CONFIG_PATH=%s\n' "$GZ_CONFIG_PATH"
+    gz sim --versions || true
+} > /opt/zymyr/logs/gazebo-cli.log 2>&1
+if ! grep -Eq '(^|[^0-9])8\.[0-9]+' /opt/zymyr/logs/gazebo-cli.log; then
+    cat /opt/zymyr/logs/gazebo-cli.log >&2
+    echo "Gazebo Harmonic CLI is unavailable" >&2
+    exit 1
+fi
 pids=()
 cleanup() {
     trap - EXIT INT TERM

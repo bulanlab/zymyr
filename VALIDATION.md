@@ -94,3 +94,9 @@
 ## Полный текущий локальный прогон, 20 ноября 2026
 
 `pytest -m "not sitl"` на Python 3.12.14: **137 passed, 4 skipped**, 44,69 с. Отчёт: `artifacts/local-tests.xml`. Четыре пропуска относятся к модулям настоящего SITL. После этого изменялись только исключения Docker-контекста, состав отпечатка исходников и инструкции; инструмент приёмки дополнительно проверен отдельно. Docker/Actions, аппаратные испытания и учебный пилот не выполнены.
+
+## First Linux CI evidence, 20 November 2026
+
+Run 44686313057, source 84b3ebe, archive sitl-evidence.zip: Docker build completed and exported image sha256:2886eab2e78dcfcb362b4c07cc36bdc28116930f62263c34d2e814990def1606. Runtime failed before pytest: Gazebo CLI listed transport commands but no sim command. The package manifest includes gz-harmonic and gz-sim8-cli 8.15.0; ROS gz-tools/transport vendor packages are also installed. No SITL JUnit or flight success exists.
+
+Fix candidate: add /usr/share/gz to GZ_CONFIG_PATH after ROS setup, preserving existing paths. Add a Harmonic CLI version gate in build and startup. Mixed installation command discovery is documented at https://github.com/gazebosim/gz-launch#known-issue-of-command-line-tools. The environment fix and shell syntax are checked locally; successful runtime requires the next Linux CI run.
