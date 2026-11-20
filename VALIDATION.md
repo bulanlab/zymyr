@@ -112,3 +112,11 @@ Fix candidate: add /usr/share/gz to GZ_CONFIG_PATH after ROS setup, preserving e
 Прогон 20261120T074047Z-5e187cd2 (b11ad79): мир zymyr_cage и scene/info успешно созданы, IMU и OpticalFlowSystem загружены. world-discovery.log выявил точную причину недоступности проверки: системный gz-transport-service 13.7.0 завершался с undefined symbol Node::ResolveServiceTypes из-за смешения системных и ROS vendor библиотек. PX4 ещё не запускался, полётов нет.
 
 Исправление: gz и PX4 запускаются дочерними процессами без ROS LD_LIBRARY_PATH; gz использует только системный каталог конфигурации. ROS-процессы сохраняют своё окружение. Сборка и старт теперь проверяют загрузку символов транспортной утилиты через LD_BIND_NOW. Три локальных теста проверяют изоляцию окружения, сохранение настроек симуляции и передачу кода ошибки. Реальная проверка библиотек и полётов ожидает Linux CI.
+
+## PX4 startup and initial attitude alignment, 20 November 2026
+
+Run 44701480605 on 6c0176f: the first attempt was interrupted by runner shutdown (143). The second attempt built and started Gazebo/PX4 and produced a real ULog, but readiness timed out before flight tests. Evidence archive SHA256: 0037f957ab2e7f8fa19ac212847eb16e280145c2c1b76ce46d495c70a07814d3. Initial tilt/yaw alignment and optical flow appear in the ULog; heading_good_for_control was true for only about 0.06 s and then false on the ground.
+
+Pinned PX4 EKF2.cpp assigns heading_good_for_control from isYawFinalAlignComplete(); EKF/ekf.h requires in-flight magnetometer alignment when using magnetic heading. It is therefore the wrong pre-takeoff gate. The bridge now requires fresh EstimatorStatusFlags with initial tilt/yaw alignment, valid finite local position/heading, and no detected estimator reset. Existing freshness, flight limits and PX4 arming checks remain enforced. Per-channel readiness diagnostics expose missing publishers, stale reception and executor health.
+
+Local Python 3.12: 145 passed, 4 skipped before the attitude fix; 27 targeted readiness/safety tests passed after the fix. Linux flight acceptance remains pending. No successful flight or completed product is claimed.
