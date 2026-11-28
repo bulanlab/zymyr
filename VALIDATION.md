@@ -120,3 +120,10 @@ Run 44701480605 on 6c0176f: the first attempt was interrupted by runner shutdown
 Pinned PX4 EKF2.cpp assigns heading_good_for_control from isYawFinalAlignComplete(); EKF/ekf.h requires in-flight magnetometer alignment when using magnetic heading. It is therefore the wrong pre-takeoff gate. The bridge now requires fresh EstimatorStatusFlags with initial tilt/yaw alignment, valid finite local position/heading, and no detected estimator reset. Existing freshness, flight limits and PX4 arming checks remain enforced. Per-channel readiness diagnostics expose missing publishers, stale reception and executor health.
 
 Local Python 3.12: 145 passed, 4 skipped before the attitude fix; 27 targeted readiness/safety tests passed after the fix. Linux flight acceptance remains pending. No successful flight or completed product is claimed.
+
+
+## Review of Linux run 44749866871, 28 November 2026
+
+Run 09022cb built Docker and printed SITL ready: all five required channels had publishers and fresh data, valid position, initial attitude alignment, and battery 0.9998. This proves startup readiness, not successful flight.
+
+Pytest failed during collection: ordinary tests imported image and a source-tree ROS path absent from the runtime image. Marker filtering occurs after imports. Acceptance now explicitly collects sim/checks and lessons (all ten mandatory cases); the JUnit gate continues rejecting missing/skipped/failed cases. A regression test verifies the scoped command and ten-case report. Linux rerun remains required.

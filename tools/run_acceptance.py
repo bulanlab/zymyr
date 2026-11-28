@@ -124,7 +124,7 @@ def main():
         if not args.skip_build:
             stages.append(('build',compose+['build','sim']))
         stages += [('image',compose+['images','--format','json']),
-                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','-m','sitl','-v',
+                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','sim/checks','lessons','-m','sitl','-v',
                      '--junitxml=/opt/zymyr/logs/sitl.xml'])]
         for name,command in stages:
             report['commands'].append(command)

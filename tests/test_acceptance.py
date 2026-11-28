@@ -63,3 +63,29 @@ def test_hung_stage_times_out_and_keeps_partial_evidence(tmp_path):
                    'import time;print("started");time.sleep(60)'], path, timeout=.5)
     assert time.monotonic()-started < 8
     assert 'started' in path.read_text()
+
+
+def test_acceptance_scopes_collection_to_flight_suites(tmp_path, monkeypatch):
+    import json
+    import sys
+    from tools import run_acceptance as runner
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    monkeypatch.setattr(runner.platform, 'system', lambda: 'Linux')
+    monkeypatch.setattr(runner.platform, 'machine', lambda: 'x86_64')
+    monkeypatch.setattr(sys, 'argv', ['run_acceptance', '--skip-build'])
+    for name in ('compose.yaml', 'pytest.ini', '.dockerignore'):
+        (tmp_path/name).write_text('')
+    calls=[]
+    def stage(command, output, **kwargs):
+        calls.append(command)
+        if output.stem == 'sitl':
+            source, _, _ = evidence(output.parent/'sim')
+            assert source.exists()
+    monkeypatch.setattr(runner, 'run_stage', stage)
+    assert runner.main() == 0
+    command=calls[-1]
+    start=command.index('pytest')+1
+    assert command[start:start+2] == ['sim/checks', 'lessons']
+    report=json.loads(next(tmp_path.rglob('result.json')).read_text())
+    assert report['tests'] == 10
+    assert report['status'] == 'automated_checks_passed'
