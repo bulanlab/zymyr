@@ -17,6 +17,7 @@ class WorldTests(unittest.TestCase):
             (root/'worlds/default.sdf').write_text('<sdf version="1.9"><world name="default"/></sdf>')
             (root/'server.config').write_text(
                 '<server_config><plugins>'
+                '<plugin entity_name="*" entity_type="world" filename="libGstCameraSystem.so" name="custom::GstCameraSystem"/>'
                 '<plugin entity_name="*" entity_type="world" filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>'
                 '<plugin entity_name="*" entity_type="world" filename="libOpticalFlowSystem.so" name="custom::OpticalFlowSystem"/>'
                 '<plugin entity_name="*" entity_type="world" filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>'
@@ -35,3 +36,10 @@ class WorldTests(unittest.TestCase):
             self.assertEqual(len(world.findall('.//plugin[@name="custom::OpticalFlowSystem"]')),1)
             self.assertEqual(world.find('.//plugin/render_engine').text,'ogre2')
             self.assertTrue(all('entity_type' not in p.attrib for p in world.findall('.//plugin')))
+
+            self.assertIsNone(world.find('.//plugin[@name="custom::GstCameraSystem"]'))
+            poses = ET.parse(model).findall('.//plugin[@name="gz::sim::systems::PosePublisher"]')
+            self.assertEqual(len(poses), 1)
+            self.assertEqual(poses[0].findtext('publish_model_pose'), 'true')
+            self.assertEqual(poses[0].findtext('publish_link_pose'), 'false')
+            self.assertEqual(poses[0].findtext('use_pose_vector_msg'), 'true')

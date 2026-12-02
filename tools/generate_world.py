@@ -18,6 +18,7 @@ def add_box(world,name,xyz,size,color,collision=False):
         geometry=ET.SubElement(item,"geometry")
         ET.SubElement(ET.SubElement(geometry,"box"),"size").text=" ".join(map(str,size))
         if kind=="visual":
+            ET.SubElement(item,"cast_shadows").text="false"
             material=ET.SubElement(item,"material")
             ET.SubElement(material,"ambient").text=color
             ET.SubElement(material,"diffuse").text=color
@@ -34,6 +35,10 @@ def generate(source,output,map_file):
     if not plugins:
         raise ValueError("PX4 server.config contains no plugins")
     for original in plugins:
+        # The optional H.264 streamer is unused by the ROS camera pipeline.
+        # Avoid encoding every optical-flow frame on CPU-only CI runners.
+        if original.get("name") == "custom::GstCameraSystem":
+            continue
         if original.get("entity_type") != "world":
             continue
         plugin=copy.deepcopy(original)
@@ -66,12 +71,22 @@ def generate(source,output,map_file):
     ET.indent(tree);tree.write(output/"cage.sdf",encoding="utf-8",xml_declaration=True)
     model_path=Path(source)/"models/x500_flow/model.sdf"
     tree=ET.parse(model_path);model=tree.getroot().find("model")
+    # SceneBroadcaster poses lack per-pose frame headers, so ros_gz cannot
+    # preserve their model identity in TFMessage. PosePublisher supplies them.
+    pose_name = "gz::sim::systems::PosePublisher"
+    if model.find("plugin[@name='"+pose_name+"']") is None:
+        pose = ET.SubElement(model, "plugin", name=pose_name,
+                             filename="gz-sim-pose-publisher-system")
+        for key, value in dict(publish_model_pose="true", publish_link_pose="false",
+                               publish_nested_model_pose="false",
+                               use_pose_vector_msg="true", update_frequency="60").items():
+            ET.SubElement(pose, key).text = value
     if model.find("link[@name='zymyr_camera']") is None:
         camera=ET.fromstring('''<link name="zymyr_camera"><pose relative_to="base_link">0 0 -0.10 0 1.5707963267948966 0</pose><inertial><mass>0.01</mass><inertia><ixx>0.00001</ixx><iyy>0.00001</iyy><izz>0.00001</izz></inertia></inertial><sensor name="down" type="camera"><always_on>true</always_on><update_rate>30</update_rate><topic>/zymyr/down/image</topic><camera><horizontal_fov>1.6</horizontal_fov><image><width>640</width><height>480</height><format>R8G8B8</format></image><clip><near>0.02</near><far>20</far></clip><camera_info_topic>/zymyr/down/camera_info</camera_info_topic></camera></sensor></link>''')
         model.append(camera)
         joint=ET.SubElement(model,"joint",name="zymyr_camera_joint",type="fixed")
         ET.SubElement(joint,"parent").text="base_link";ET.SubElement(joint,"child").text="zymyr_camera"
-        ET.indent(tree);tree.write(model_path,encoding="utf-8",xml_declaration=True)
+    ET.indent(tree);tree.write(model_path,encoding="utf-8",xml_declaration=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--source",required=True);p.add_argument("--output",required=True);p.add_argument("--map",required=True)

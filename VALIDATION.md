@@ -127,3 +127,14 @@ Local Python 3.12: 145 passed, 4 skipped before the attitude fix; 27 targeted re
 Run 09022cb built Docker and printed SITL ready: all five required channels had publishers and fresh data, valid position, initial attitude alignment, and battery 0.9998. This proves startup readiness, not successful flight.
 
 Pytest failed during collection: ordinary tests imported image and a source-tree ROS path absent from the runtime image. Marker filtering occurs after imports. Acceptance now explicitly collects sim/checks and lessons (all ten mandatory cases); the JUnit gate continues rejecting missing/skipped/failed cases. A regression test verifies the scoped command and ten-case report. Linux rerun remains required.
+
+
+## Independent pose transport and rendering workload, 3 December 2026
+
+Run 46937699182 (316095e) built successfully, then failed the first flight case before takeoff. PX4 local position remained valid, while low-rate battery/land/estimator channels exceeded the one-second wall-clock freshness gate. This coincided with simulation time advancing much more slowly than wall time. No safety threshold was relaxed.
+
+The independent observer also had no accepted poses. Gazebo SceneBroadcaster fills Pose.name, but the Jazzy ros_gz TransformStamped converter reads child_frame_id from each pose header. The generated x500_flow model now has a PosePublisher configured for only the model pose, supplying frame headers and simulation timestamps; the bridge consumes its /model/x500_flow_0/pose channel. Ground truth remains independent of PX4 and is never fed into the controller.
+
+The optional GStreamer H.264 encoder was removed from the generated world; the ROS camera and optical-flow sensor remain enabled at their existing resolution and rate. Generated cage/tag visuals do not cast shadows. These reduce unused rendering work; an improvement in real-time performance must be measured in CI.
+
+References: https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/src/convert/geometry_msgs.cpp and https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/pose_publisher/PosePublisher.cc . Full SITL acceptance, hardware and classroom pilot remain unconfirmed.

@@ -88,8 +88,8 @@ start camera_bridge ros2 run ros_gz_bridge parameter_bridge \
     '/zymyr/down/image@sensor_msgs/msg/Image[gz.msgs.Image' \
     '/zymyr/down/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo' \
     '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock' \
-    '/world/zymyr_cage/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V' \
-    --ros-args -r /world/zymyr_cage/dynamic_pose/info:=/zymyr/truth
+    '/model/x500_flow_0/pose@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V' \
+    --ros-args -r /model/x500_flow_0/pose:=/zymyr/truth
 start vision ros2 run zymyr_bridge vision --ros-args -p use_sim_time:=true
 start led ros2 run zymyr_bridge led
 start supervisor python3 -m zymyr.server --backend px4 --log /opt/zymyr/logs/events.json
