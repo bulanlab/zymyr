@@ -116,6 +116,7 @@ def main():
         and not any(part.endswith('.egg-info') for part in p.parts)}
     for name in ('compose.yaml','pytest.ini','.dockerignore'):
         report['source_sha256'][name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+    deadline = time.monotonic()+55*60
     previous_term = signal.signal(signal.SIGTERM, interrupted)
     previous_int = signal.signal(signal.SIGINT, interrupted)
     try:
@@ -124,7 +125,7 @@ def main():
         if not args.skip_build:
             stages.append(('build',compose+['build','sim']))
         stages += [('image',compose+['images','--format','json']),
-                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','sim/checks','lessons','-m','sitl','-v',
+                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','sim/checks','lessons','-m','sitl','-v','-x','--capture=tee-sys',
                      '--junitxml=/opt/zymyr/logs/sitl.xml'])]
         for name,command in stages:
             report['commands'].append(command)
@@ -132,7 +133,10 @@ def main():
             (destination/'result.json').write_text(json.dumps(report,indent=2))
             # Total stage budgets leave room inside the 60-minute Actions job
             # for startup and artifact upload; no flight acceptance is skipped.
-            timeout = {'build': 2400, 'sitl': 900}.get(name, 120)
+            timeout = min({'build': 2400, 'sitl': 900}.get(name, 120),
+                          deadline-time.monotonic())
+            if timeout <= 0:
+                raise RuntimeError('Overall acceptance time budget exhausted before '+name)
             run_stage(command,destination/(name+'.log'), timeout=timeout)
         report['tests'] = check_junit(logs/'sitl.xml')
         report['status'] = 'automated_checks_passed'
