@@ -138,3 +138,9 @@ The independent observer also had no accepted poses. Gazebo SceneBroadcaster fil
 The optional GStreamer H.264 encoder was removed from the generated world; the ROS camera and optical-flow sensor remain enabled at their existing resolution and rate. Generated cage/tag visuals do not cast shadows. These reduce unused rendering work; an improvement in real-time performance must be measured in CI.
 
 References: https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/src/convert/geometry_msgs.cpp and https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/pose_publisher/PosePublisher.cc . Full SITL acceptance, hardware and classroom pilot remain unconfirmed.
+
+Local regression check, 3 December 2026: 157 passed, 4 SITL-dependent modules skipped in 44.78 seconds. JUnit: artifacts/local-tests.xml. This does not establish real-flight acceptance. GitHub run 46960012207 unit tests and strict documentation build passed; SITL is still in progress at this update.
+
+Run 46960012207 finished unsuccessfully before flight collection. Artifact 15654336073 (SHA256 a68302937020df35f6cee72651c13dc380bf07a2346d328618b5354317170ad6) contains a 14.736-second PX4 ULog; position/estimator messages did not appear within the readiness deadline. Blockly and Pi package workflows passed. No flight case passed.
+
+Floor rendering follow-up: batch non-colliding decorative boxes into three OBJ visuals by material. Preserve all six faces, coordinates, colors and normals; cage collisions and camera/sensor rates remain unchanged. Five targeted tests passed, including bounds and outward winding checks. Performance and real rendering remain pending Linux SITL verification.

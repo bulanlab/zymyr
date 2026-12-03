@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 try:
-    from tools.generate_world import generate
+    from tools.generate_world import generate, add_box, batch_floor_visuals
     AVAILABLE=True
 except ImportError:AVAILABLE=False
 
@@ -30,7 +30,7 @@ class WorldTests(unittest.TestCase):
             self.assertEqual(len(ET.parse(model).findall('.//sensor[@name="down"]')),1)
             world=ET.parse(root/'out/cage.sdf')
             self.assertIsNotNone(world.find('.//model[@name="roof"]/link/collision'))
-            self.assertIsNotNone(world.find('.//model[@name="tag_0_white"]'))
+            self.assertIsNotNone(world.find('.//model[@name="floor_markings"]'))
 
             self.assertIsNotNone(world.find('.//plugin[@name="gz::sim::systems::Imu"]'))
             self.assertEqual(len(world.findall('.//plugin[@name="custom::OpticalFlowSystem"]')),1)
@@ -43,3 +43,36 @@ class WorldTests(unittest.TestCase):
             self.assertEqual(poses[0].findtext('publish_model_pose'), 'true')
             self.assertEqual(poses[0].findtext('publish_link_pose'), 'false')
             self.assertEqual(poses[0].findtext('use_pose_vector_msg'), 'true')
+
+    def test_batched_boxes_preserve_geometry_and_material(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            world = ET.Element("world")
+            add_box(world, "tag_0_white", (.6, -.6, .004), (.39, .39, .004), "1 1 1 1")
+            add_box(world, "tag_0_0_0", (.475, -.475, .007), (.05, .05, .002), "0 0 0 1")
+            add_box(world, "wall", (2, 0, 1), (.05, 4, 2), "1 1 1 1", True)
+            batch_floor_visuals(world, root)
+            self.assertEqual(len(world.findall("model")), 2)
+            self.assertIsNotNone(world.find("model[@name='wall']/link/collision"))
+            model = world.find("model[@name='floor_markings']")
+            self.assertEqual(len(model.findall("link/visual")), 2)
+            self.assertIsNone(model.find("link/collision"))
+            for visual, expected in zip(model.findall("link/visual"),
+                    [((.405, -.795, .002), (.795, -.405, .006)),
+                     ((.45, -.5, .006), (.5, -.45, .008))]):
+                from urllib.parse import urlparse, unquote
+                path = Path(unquote(urlparse(visual.findtext("geometry/mesh/uri")).path))
+                rows = path.read_text().splitlines()
+                vertices = [tuple(map(float, r.split()[1:])) for r in rows if r.startswith("v ")]
+                self.assertEqual(len(vertices), 8)
+                self.assertEqual(sum(r.startswith("f ") for r in rows), 12)
+                for axis in range(3):
+                    self.assertAlmostEqual(min(v[axis] for v in vertices), expected[0][axis])
+                    self.assertAlmostEqual(max(v[axis] for v in vertices), expected[1][axis])
+                # Every triangle winds outward, agreeing with its flat normal.
+                import numpy as np
+                normals = [tuple(map(float, r.split()[1:])) for r in rows if r.startswith("vn ")]
+                for row in (r for r in rows if r.startswith("f ")):
+                    pairs = [tuple(map(int, v.split("//"))) for v in row.split()[1:]]
+                    a, b, c = [np.array(vertices[v-1]) for v, n in pairs]
+                    self.assertGreater(np.dot(np.cross(b-a, c-a), normals[pairs[0][1]-1]), 0)

@@ -25,6 +25,56 @@ def add_box(world,name,xyz,size,color,collision=False):
     return model
 
 
+def batch_floor_visuals(world, output):
+    """Batch decorative boxes by material without changing their geometry.
+
+    These boxes have never had collisions. Keep all six faces and their original
+    coordinates, but avoid hundreds of scene entities and separate draw calls.
+    """
+    groups = {}
+    for model in list(world.findall("model")):
+        if not model.get("name", "").startswith(("texture_", "tag_")):
+            continue
+        visual = model.find("link/visual")
+        xyz = [float(v) for v in model.findtext("pose").split()[:3]]
+        size = [float(v) for v in visual.findtext("geometry/box/size").split()]
+        color = visual.findtext("material/diffuse")
+        groups.setdefault(color, []).append((xyz, size))
+        world.remove(model)
+    mesh_dir = output / "meshes"
+    mesh_dir.mkdir(exist_ok=True)
+    model = ET.SubElement(world, "model", name="floor_markings")
+    ET.SubElement(model, "static").text = "true"
+    link = ET.SubElement(model, "link", name="link")
+    # Counter-clockwise outward faces, independent vertices for flat normals.
+    faces = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+             (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+    normals = ((0, 0, -1), (0, 0, 1), (0, -1, 0),
+               (1, 0, 0), (0, 1, 0), (-1, 0, 0))
+    for index, (color, boxes) in enumerate(groups.items()):
+        lines = ["# ZYMYR floor boxes in world coordinates", "o floor_markings"]
+        lines.extend("vn " + " ".join(map(str, n)) for n in normals)
+        vertex = 1
+        for (x, y, z), (sx, sy, sz) in boxes:
+            corners = [(x+dx*sx/2, y+dy*sy/2, z+dz*sz/2)
+                       for dx, dy, dz in ((-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),
+                                          (-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1))]
+            lines.extend("v " + " ".join(format(v, ".12g") for v in c) for c in corners)
+            for normal, face in enumerate(faces, 1):
+                for triangle in ((face[0], face[1], face[2]), (face[0], face[2], face[3])):
+                    lines.append("f " + " ".join(f"{vertex+k}//{normal}" for k in triangle))
+            vertex += 8
+        path = mesh_dir / f"floor_{index}.obj"
+        path.write_text("\n".join(lines) + "\n")
+        visual = ET.SubElement(link, "visual", name=f"material_{index}")
+        mesh = ET.SubElement(ET.SubElement(visual, "geometry"), "mesh")
+        ET.SubElement(mesh, "uri").text = path.resolve().as_uri()
+        ET.SubElement(visual, "cast_shadows").text = "false"
+        material = ET.SubElement(visual, "material")
+        ET.SubElement(material, "ambient").text = color
+        ET.SubElement(material, "diffuse").text = color
+
+
 def generate(source,output,map_file):
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     tree=ET.parse(Path(source)/"worlds/default.sdf")
@@ -68,6 +118,7 @@ def generate(source,output,map_file):
                     add_box(world,f"tag_{marker['id']}_{row}_{col}",
                             (x+(col-2.5)*size/6,y+(2.5-row)*size/6,.007),
                             (size/6,size/6,.002),"0 0 0 1")
+    batch_floor_visuals(world, output)
     ET.indent(tree);tree.write(output/"cage.sdf",encoding="utf-8",xml_declaration=True)
     model_path=Path(source)/"models/x500_flow/model.sdf"
     tree=ET.parse(model_path);model=tree.getroot().find("model")
