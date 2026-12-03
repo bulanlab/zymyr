@@ -63,6 +63,9 @@ class WorldTests(unittest.TestCase):
                 from urllib.parse import urlparse, unquote
                 path = Path(unquote(urlparse(visual.findtext("geometry/mesh/uri")).path))
                 rows = path.read_text().splitlines()
+                self.assertIn("usemtl floor", rows)
+                self.assertIn("Kd " + visual.findtext("material/diffuse").rsplit(" ", 1)[0],
+                              path.with_suffix(".mtl").read_text())
                 vertices = [tuple(map(float, r.split()[1:])) for r in rows if r.startswith("v ")]
                 self.assertEqual(len(vertices), 8)
                 self.assertEqual(sum(r.startswith("f ") for r in rows), 12)

@@ -105,6 +105,8 @@ if [[ "$finished_pid" != "$command_pid" ]]; then
     status=1
 fi
 if ((status != 0)); then
+    timeout --signal=TERM --kill-after=2 55 bash /opt/zymyr/sim/container/diagnose-startup.sh \
+        > /opt/zymyr/logs/startup-diagnostics.log 2>&1 || true
     for log in /opt/zymyr/logs/*.log; do
         echo "$log" >&2
         tail -n 60 "$log" >&2

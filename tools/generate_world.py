@@ -52,7 +52,8 @@ def batch_floor_visuals(world, output):
     normals = ((0, 0, -1), (0, 0, 1), (0, -1, 0),
                (1, 0, 0), (0, 1, 0), (-1, 0, 0))
     for index, (color, boxes) in enumerate(groups.items()):
-        lines = ["# ZYMYR floor boxes in world coordinates", "o floor_markings"]
+        lines = ["# ZYMYR floor boxes in world coordinates",
+                 f"mtllib floor_{index}.mtl", "o floor_markings", "usemtl floor"]
         lines.extend("vn " + " ".join(map(str, n)) for n in normals)
         vertex = 1
         for (x, y, z), (sx, sy, sz) in boxes:
@@ -66,6 +67,8 @@ def batch_floor_visuals(world, output):
             vertex += 8
         path = mesh_dir / f"floor_{index}.obj"
         path.write_text("\n".join(lines) + "\n")
+        rgb = " ".join(color.split()[:3])
+        path.with_suffix(".mtl").write_text(f"newmtl floor\nKa {rgb}\nKd {rgb}\nKs 0 0 0\nd 1\nillum 1\n")
         visual = ET.SubElement(link, "visual", name=f"material_{index}")
         mesh = ET.SubElement(ET.SubElement(visual, "geometry"), "mesh")
         ET.SubElement(mesh, "uri").text = path.resolve().as_uri()
