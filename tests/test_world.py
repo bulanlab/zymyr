@@ -14,7 +14,7 @@ class WorldTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             (root/'worlds').mkdir();(root/'models/x500_flow').mkdir(parents=True)
-            (root/'worlds/default.sdf').write_text('<sdf version="1.9"><world name="default"/></sdf>')
+            (root/'worlds/default.sdf').write_text('<sdf version="1.9"><world name="default"><scene><shadows>true</shadows></scene><light name="sun" type="directional"><cast_shadows>true</cast_shadows></light></world></sdf>')
             (root/'server.config').write_text(
                 '<server_config><plugins>'
                 '<plugin entity_name="*" entity_type="world" filename="libGstCameraSystem.so" name="custom::GstCameraSystem"/>'
@@ -29,6 +29,8 @@ class WorldTests(unittest.TestCase):
             for _ in range(2):generate(root,root/'out',config)
             self.assertEqual(len(ET.parse(model).findall('.//sensor[@name="down"]')),1)
             world=ET.parse(root/'out/cage.sdf')
+            self.assertEqual(world.findtext("world/scene/shadows"), "false")
+            self.assertEqual(world.findtext("world/light/cast_shadows"), "false")
             self.assertIsNotNone(world.find('.//model[@name="roof"]/link/collision'))
             self.assertIsNotNone(world.find('.//model[@name="floor_markings"]'))
 

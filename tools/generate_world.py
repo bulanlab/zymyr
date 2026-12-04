@@ -82,6 +82,22 @@ def generate(source,output,map_file):
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     tree=ET.parse(Path(source)/"worlds/default.sdf")
     world=tree.getroot().find("world");world.set("name","zymyr_cage")
+    # CPU-only acceptance retains camera geometry/rates but omits shadow maps.
+    # Per-visual cast_shadows=false alone still leaves the global shadow pass
+    # active for the upstream vehicle and sunlight.
+    scene = world.find("scene")
+    if scene is None:
+        scene = ET.SubElement(world, "scene")
+    shadows = scene.find("shadows")
+    if shadows is None:
+        shadows = ET.SubElement(scene, "shadows")
+    shadows.text = "false"
+    for light in world.findall("light"):
+        cast = light.find("cast_shadows")
+        if cast is None:
+            cast = ET.SubElement(light, "cast_shadows")
+        cast.text = "false"
+
     # Explicit world plugins override Gazebo's default server plugin list.
     # Preserve the pinned PX4 sensor and optical-flow systems, including settings.
     plugins=ET.parse(Path(source)/"server.config").findall("./plugins/plugin")
