@@ -24,13 +24,27 @@ jobs:
       - run: mkdocs build --strict
   sitl:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build and verify all required real SITL cases
-        run: python3 tools/run_acceptance.py
+      - name: Set up cached image builder
+        uses: docker/setup-buildx-action@v4
+      - name: Build current checkout with reusable dependency layers
+        timeout-minutes: 50
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: sim/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: zymyr-sim:local
+          cache-from: type=gha,scope=zymyr-sitl
+          cache-to: type=gha,scope=zymyr-sitl,mode=max,timeout=120s,ignore-error=true
+      - name: Verify all required real SITL cases in the freshly built image
+        run: python3 tools/run_acceptance.py --skip-build
       - uses: actions/upload-artifact@v4
         if: always()
         with:

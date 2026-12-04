@@ -1,5 +1,6 @@
 services:
   sim:
+    image: zymyr-sim:local
     platform: linux/amd64
     build:
       context: .
