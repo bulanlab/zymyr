@@ -79,9 +79,22 @@ if [[ "$world_ready" != true ]]; then
     echo "Gazebo scene service unavailable; PX4 was not started" >&2
     exit 1
 fi
+# Preserve upstream startup, adding a bounded raw-sensor gate before consumers.
+# Gazebo clock and sensor discovery are asynchronous on software-rendered hosts.
+python3 - <<'PY_STARTUP'
+from pathlib import Path
+source = Path('/opt/px4/build/px4_sitl_default/etc/init.d-posix/rcS')
+text = source.read_text()
+anchor = '\nload_mon start\n'
+if text.count(anchor) != 1:
+    raise SystemExit('Unsupported PX4 startup layout: expected one load_mon anchor')
+gate = ('\npython3 /opt/zymyr/sim/container/wait_imu.py '
+        '/opt/px4/build/px4_sitl_default/bin/px4-listener || exit 1\n')
+Path('/tmp/zymyr-rcS').write_text(text.replace(anchor, gate + anchor))
+PY_STARTUP
 (
     cd /opt/px4/build/px4_sitl_default/rootfs
-    exec /opt/zymyr/sim/container/system-exec.sh ../bin/px4 -d
+    exec /opt/zymyr/sim/container/system-exec.sh ../bin/px4 -d -s /tmp/zymyr-rcS
 ) > /opt/zymyr/logs/px4.log 2>&1 &
 pids+=("$!")
 start camera_bridge ros2 run ros_gz_bridge parameter_bridge \
