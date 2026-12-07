@@ -13,12 +13,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-colcon-common-extensions python3-opencv libgl1-mesa-dri \
     libegl1 mesa-utils tini python3-pytest ros-jazzy-ros-gz-bridge && rm -rf /var/lib/apt/lists/*
 
+COPY tools/configure_sitl_telemetry.py /opt/zymyr/configure_sitl_telemetry.py
+
 # PX4's release installer supplies the official Harmonic development dependencies.
 # Keep its Python build dependencies isolated from ROS and distro NumPy/OpenCV.
 RUN git clone --no-checkout https://github.com/PX4/PX4-Autopilot.git /opt/px4 \
     && cd /opt/px4 && git checkout "$PX4_COMMIT" \
     && git submodule update --init --recursive \
     && test "$(git -C Tools/simulation/gz rev-parse HEAD)" = b6127f4ec20de867e215fb5f78ae88b80f371909 \
+    && mkdir -p /opt/zymyr/build-manifest \
+    && python3 /opt/zymyr/configure_sitl_telemetry.py /opt/px4 > /opt/zymyr/build-manifest/sitl-telemetry-profile.json \
     && python3 -m venv /opt/px4-build-env \
     && PATH="/opt/px4-build-env/bin:$PATH" RUNS_IN_DOCKER=true bash Tools/setup/ubuntu.sh --no-nuttx \
     && PATH="/opt/px4-build-env/bin:$PATH" make -j"$BUILD_JOBS" px4_sitl_default \
