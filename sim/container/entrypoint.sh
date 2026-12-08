@@ -106,6 +106,8 @@ start camera_bridge ros2 run ros_gz_bridge parameter_bridge \
 start vision ros2 run zymyr_bridge vision --ros-args -p use_sim_time:=true
 start led ros2 run zymyr_bridge led
 start supervisor python3 -m zymyr.server --backend px4 --log /opt/zymyr/logs/events.json
+# Required ground link for unattended SITL; faults stop its heartbeat and the run.
+start ground_station /opt/px4-build-env/bin/python /opt/zymyr/sim/container/ground_station.py
 python3 /opt/zymyr/sim/checks/ready.py "$@" &
 command_pid=$!
 pids+=("$command_pid")
