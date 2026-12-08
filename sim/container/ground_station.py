@@ -39,7 +39,7 @@ def run(link, status, mav, *, clock=time.monotonic, report=print,
             if last_heartbeat is not None:
                 last_rx = now
                 if kind == "STATUSTEXT":
-                    report(json.dumps(dict(event="px4_status", severity=message.severity,
+                    report(json.dumps(dict(event="px4_status", time=now, severity=message.severity,
                                            text=message.text)), flush=True)
         if last_heartbeat is None:
             if now - started > startup_timeout:
@@ -68,10 +68,11 @@ def run(link, status, mav, *, clock=time.monotonic, report=print,
                                 0, 0, mav.MAV_STATE_ACTIVE)
         announced = True
         next_heartbeat = clock() + 1
-        report(json.dumps(dict(event="gcs_heartbeat", vehicle=vehicle,
+        report(json.dumps(dict(event="gcs_heartbeat", time=clock(), vehicle=vehicle,
                                mission_state=state["state"],
                                telemetry_fresh=state.get("telemetry_fresh"),
-                               reason=state.get("reason"))), flush=True)
+                               reason=state.get("reason"),
+                               diagnostics=state.get("diagnostics"))), flush=True)
 
 
 def main():

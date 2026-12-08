@@ -12,7 +12,7 @@ probe gz topic -e -t /world/zymyr_cage/model/x500_flow_0/link/base_link/sensor/i
 probe gz topic -e -t /model/x500_flow_0/pose
 px4_bin=/opt/px4/build/px4_sitl_default/bin
 system_exec=/opt/zymyr/sim/container/system-exec.sh
-for topic in sensor_accel sensor_gyro vehicle_imu sensor_combined vehicle_attitude estimator_status_flags vehicle_local_position; do
+for topic in sensor_accel sensor_gyro vehicle_imu sensor_combined vehicle_attitude estimator_status_flags vehicle_local_position battery_status vehicle_status vehicle_land_detected; do
     probe "$system_exec" "$px4_bin/px4-listener" "$topic" -n 1
 done
 for module in sensors ekf2 work_queue; do

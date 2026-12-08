@@ -175,3 +175,8 @@ The next candidate supplies the missing headless ground monitor on the pinned PX
 Local validation: 21 ground-monitor/raw-IMU/readiness tests passed on Python 3.12; shell syntax and whitespace checks passed. A separate real pymavlink 2.4.50 UDP round trip verified GCS identity and cessation after a deliberate service failure. The peer in that protocol test was a test sender, not PX4; Linux SITL acceptance remains required. The image already contains pymavlink 2.4.50 in its recorded PX4 environment; no dependency or compiler change is needed.
 
 Protocol reference: https://mavlink.io/en/services/heartbeat.html . In particular, heartbeat must stop when the sending component is faulted; it is not sent by an independent keepalive thread.
+
+
+Run 48023315442 on dec557c: image build, 174 unit tests (four separate SITL modules skipped), strict docs, Blockly and Pi payload passed. The GCS monitor established the connection: PX4 reports Ready for takeoff and Armed by external command. After 2.397 wall seconds the supervisor aborted the first takeoff with STALE_TELEMETRY and requested landing. Independent Gazebo height stayed at ground level; arming is not takeoff acceptance. Artifact 16150822495 SHA256: 499a8542a1a2c09100a9d2b64e0b6d191dfdff2e6bbab0609c52409efbbf42ad.
+
+ULog contains continuing estimator/position messages through 17.596 simulation seconds, but its last battery_status is 15.252 seconds, exactly the arm transition; this alone does not establish the reason for stopped reception. Add timestamped per-channel diagnostics to the existing ground monitor and native battery/status/land snapshots to failure collection. These are read-only observations; no safety or publication behavior changes in this diagnostic candidate.
