@@ -4,8 +4,17 @@ const ui = {
  kk:{reset:'Қонғаннан кейін қалпына келтіру',panelLabel:'Панель',notice:'Жергілікті стенд пен симулятор редакторы. Ұшу сынағы әлі өткізілген жоқ. Қойынды жасырылғанда миссия тоқтап, қону сұралады.',tokenLabel:'Қатынас кілті',first:'Алғашқы ұшу',square:'Шаршы',check:'Тексеру және Python көрсету',download:'Python жүктеу',run:'Миссияны бастау',stop:'Тоқтату және қондыру',save:'Миссияны сақтау',loadLabel:'Миссияны ашу',stateLabel:'Күйі',takeoff:'%1 м биіктікке көтерілу',land:'Қону',navigate:'X %1 Y %2 Z %3 м нүктесіне өту жылдамдық %4 м/с',yaw:'Бағыт %1 рад',led:'Жарық %1',colors:['қызыл','жасыл','көк','ақ','сөндіру'],ready:'Пәрмендер тексерілді. Дрон дайындығы іске қосу кезінде тексеріледі.',done:'Миссия аяқталды, қону расталды.',stopping:'Қону сұралды. Растауды күтіңіз.',unknown:'Пәрмен расталмады. Күйді және пультті тексеріңіз.',chain:'Барлық блоктарды бір тізбекке қосыңыз.',edited:'Миссия өзгерді. Қайта тексеріңіз.',error:'Қате',limit:'100 пәрменнен аспауы керек.'},
  en:{reset:'Reset after landing',panelLabel:'Dashboard',notice:'Local bench and simulator editor. Flight acceptance is pending. Hiding this tab aborts the mission and requests landing.',tokenLabel:'Access token',first:'First takeoff',square:'Square',check:'Validate and show Python',download:'Download Python',run:'Run mission',stop:'Abort and land',save:'Save mission',loadLabel:'Open mission',stateLabel:'Status',takeoff:'Take off to %1 m',land:'Land',navigate:'Navigate X %1 Y %2 Z %3 m speed %4 m/s',yaw:'Yaw %1 rad',led:'LED %1',colors:['red','green','blue','white','off'],ready:'Commands validated. Aircraft readiness is checked at launch.',done:'Mission finished; landing confirmed.',stopping:'Landing requested. Wait for confirmation.',unknown:'Command unconfirmed. Check status and RC.',chain:'Connect all blocks into one sequence.',edited:'Mission changed. Validate again.',error:'Error',limit:'Use at most 100 commands.'}
 };
+const pyUi={
+ ru:{pythonTitle:'Программа на Python',pythonHint:'Запускается на сервере в изолированном процессе с ограничениями времени, памяти и доступа. Доступны модули zymyr, math, time, random. Управление — только через Drone и проверки сервиса.',pythonFromBlocks:'Python из блоков',runPython:'Запустить Python',running:'Программа выполняется…',reasons:{COMPLETED:'Программа завершилась.',EXCEPTION:'Ошибка в программе',CPU_LIMIT:'Превышено процессорное время.',WALL_TIMEOUT:'Превышено время выполнения.',MEMORY_LIMIT:'Превышен лимит памяти.',STOPPED:'Программа остановлена.',KILLED:'Процесс программы завершён системой.',EXITED:'Процесс программы завершился без отчёта.'},line:'строка',truncated:'[вывод сокращён]',videoTitle:'Видео камеры',videoOn:'Показать видео',videoOff:'Скрыть видео',videoTest:'ТЕСТОВЫЙ ШАБЛОН, не камера.',videoStale:'Кадр устарел — видео не показывается.',videoUnavailable:'Видео недоступно.',latency:'задержка ≈ %1 мс (кадр %2 мс + запрос %3 мс), %4 к/с',ageUnknown:'время съёмки неизвестно'},
+ kk:{pythonTitle:'Python бағдарламасы',pythonHint:'Серверде уақыт, жад және қатынас шектеулері бар оқшау процесте орындалады. zymyr, math, time, random модульдері қолжетімді. Басқару тек Drone және сервис тексерулері арқылы.',pythonFromBlocks:'Блоктардан Python',runPython:'Python іске қосу',running:'Бағдарлама орындалуда…',reasons:{COMPLETED:'Бағдарлама аяқталды.',EXCEPTION:'Бағдарламадағы қате',CPU_LIMIT:'Процессор уақыты асып кетті.',WALL_TIMEOUT:'Орындау уақыты асып кетті.',MEMORY_LIMIT:'Жад шегі асып кетті.',STOPPED:'Бағдарлама тоқтатылды.',KILLED:'Бағдарлама процесін жүйе тоқтатты.',EXITED:'Бағдарлама процесі есепсіз аяқталды.'},line:'жол',truncated:'[шығыс қысқартылды]',videoTitle:'Камера бейнесі',videoOn:'Бейнені көрсету',videoOff:'Бейнені жасыру',videoTest:'СЫНАҚ ҮЛГІСІ, камера емес.',videoStale:'Кадр ескірді — бейне көрсетілмейді.',videoUnavailable:'Бейне қолжетімсіз.',latency:'кідіріс ≈ %1 мс (кадр %2 мс + сұрау %3 мс), %4 кадр/с',ageUnknown:'түсіру уақыты белгісіз'},
+ en:{pythonTitle:'Python program',pythonHint:'Runs on the server in an isolated process with time, memory and access limits. Modules: zymyr, math, time, random. Control only through Drone and the service checks.',pythonFromBlocks:'Python from blocks',runPython:'Run Python',running:'Program running…',reasons:{COMPLETED:'Program finished.',EXCEPTION:'Program error',CPU_LIMIT:'CPU time limit exceeded.',WALL_TIMEOUT:'Run time limit exceeded.',MEMORY_LIMIT:'Memory limit exceeded.',STOPPED:'Program stopped.',KILLED:'Program process was killed.',EXITED:'Program process exited without a report.'},line:'line',truncated:'[output truncated]',videoTitle:'Camera video',videoOn:'Show video',videoOff:'Hide video',videoTest:'TEST PATTERN, not a camera.',videoStale:'Frame is stale — video hidden.',videoUnavailable:'Video unavailable.',latency:'latency ≈ %1 ms (frame %2 ms + request %3 ms), %4 fps',ageUnknown:'capture time unknown'}
+};
+Object.assign(coachText.ru,{program_finished:'Программа завершилась. Посадку подтверждает состояние ниже; это не оценка задания.',PROGRAM_REJECTED:'Программа не прошла проверку до запуска. Исправь указанную строку: доступны только zymyr, math, time, random и без служебных имён с «__».',PROGRAM_BUSY:'Уже выполняется другая программа. Дождись её завершения или останови.',PROGRAM_DISABLED:'Запуск Python отключён преподавателем на этом сервере.',CPU_LIMIT:'Программа слишком долго считала. Проверь бесконечные циклы.',WALL_TIMEOUT:'Программа работала дольше разрешённого времени.',MEMORY_LIMIT:'Программа заняла слишком много памяти.'});
+Object.assign(coachText.kk,{program_finished:'Бағдарлама аяқталды. Қонуды төмендегі күй растайды; бұл тапсырманы бағалау емес.',PROGRAM_REJECTED:'Бағдарлама іске қосу алдындағы тексеруден өтпеді. Көрсетілген жолды түзет: тек zymyr, math, time, random және «__» қызметтік атауларсыз.',PROGRAM_BUSY:'Басқа бағдарлама орындалып жатыр. Аяқталуын күт немесе тоқтат.',PROGRAM_DISABLED:'Бұл серверде Python іске қосуды оқытушы өшірген.',CPU_LIMIT:'Бағдарлама тым ұзақ есептеді. Шексіз циклдерді тексер.',WALL_TIMEOUT:'Бағдарлама рұқсат етілген уақыттан ұзақ жұмыс істеді.',MEMORY_LIMIT:'Бағдарлама тым көп жад алды.'});
+Object.assign(coachText.en,{program_finished:'Program finished. Landing is confirmed by the status below; this is not a lesson assessment.',PROGRAM_REJECTED:'The program failed the pre-run check. Fix the reported line: only zymyr, math, time, random and no "__" names.',PROGRAM_BUSY:'Another program is running. Wait for it or stop it.',PROGRAM_DISABLED:'Python execution is disabled on this server.',CPU_LIMIT:'The program computed for too long. Look for endless loops.',WALL_TIMEOUT:'The program ran longer than allowed.',MEMORY_LIMIT:'The program used too much memory.'});
 const el = id => document.getElementById(id);
 let attemptReport=null, sourceMap=[], activeStep=null, runSource=null;
+let programRun=null, blocksPython=null, videoOn=false, videoUrl=null;
 let lang='ru', workspace, revision=0, python='', busy=false, session=null, aborted=false, heartbeat=null;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const colorValues=['red','green','blue','white','off'];
@@ -21,7 +30,7 @@ function fail(error){if(Number.isInteger(error.workspaceStep))markBlock(error.wo
 async function api(action, payload={}){
  const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+el('token').value},body:JSON.stringify({action,session,...payload}),signal:AbortSignal.timeout(3000)});
  const result=await response.json();
- if(!response.ok){const error=new Error(result.code+': '+result.message);error.code=result.code;error.stepIndex=result.step_index;throw error;}
+ if(!response.ok){const error=new Error(result.code+': '+result.message);error.code=result.code;error.stepIndex=result.step_index;error.line=result.line;throw error;}
  return result;
 }
 function defineBlocks(){
@@ -77,12 +86,12 @@ function loadSteps(steps){
 function initialise(steps){
  defineBlocks();
  workspace=Blockly.inject('workspace',{toolbox:{kind:'categoryToolbox',contents:[{kind:'category',name:'ZYMYR',contents:Object.keys(fields).map(action=>({kind:'block',type:'zymyr_'+action}))}]},media:'/vendor/blockly/media/',sounds:false,trashcan:false,maxBlocks:100,zoom:{controls:false,wheel:true,startScale:1,maxScale:1,minScale:.4}});
- workspace.addChangeListener(event=>{if(!event.isUiEvent){revision++;workspace.highlightBlock(null);delete el('workspace').dataset.activeBlock;python='';el('download').disabled=true;el('code').textContent=ui[lang].edited;coach('idle');el('lessonReport').textContent='';delete el('lessonReport').dataset.status;}});
+ workspace.addChangeListener(event=>{if(!event.isUiEvent){revision++;blocksPython=null;workspace.highlightBlock(null);delete el('workspace').dataset.activeBlock;python='';el('download').disabled=true;el('code').textContent=ui[lang].edited;coach('idle');el('lessonReport').textContent='';delete el('lessonReport').dataset.status;}});
  loadSteps(steps);
 }
 const first=[{action:'takeoff',z:.8},{action:'land'}];
 const square=[{action:'takeoff',z:.8},...[[.6,0],[.6,.6],[0,.6],[0,0]].map(([x,y])=>({action:'navigate',x,y,z:.8,speed:.3})),{action:'land'}];
-function translate(){el('markerTemplate').textContent={ru:'Найди метку',kk:'Маркерді тап',en:'Find marker'}[lang];el('attemptDownload').textContent={ru:'Скачать отчёт попытки',kk:'Әрекет есебін жүктеу',en:'Download attempt report'}[lang];for(const key of ['panelLabel','notice','tokenLabel','first','square','check','download','run','stop','save','loadLabel','stateLabel','tokenLabel','reset'])el(key).textContent=ui[lang][key];document.documentElement.lang=lang;coach(coachState.code,coachState.step);}
+function translate(){el('markerTemplate').textContent={ru:'Найди метку',kk:'Маркерді тап',en:'Find marker'}[lang];el('attemptDownload').textContent={ru:'Скачать отчёт попытки',kk:'Әрекет есебін жүктеу',en:'Download attempt report'}[lang];for(const key of ['panelLabel','notice','tokenLabel','first','square','check','download','run','stop','save','loadLabel','stateLabel','tokenLabel','reset'])el(key).textContent=ui[lang][key];document.documentElement.lang=lang;for(const key of ['pythonTitle','pythonHint','pythonFromBlocks','runPython','videoTitle'])el(key).textContent=pyUi[lang][key];el('videoToggle').textContent=videoOn?pyUi[lang].videoOff:pyUi[lang].videoOn;coach(coachState.code,coachState.step);}
 async function check(){
  const snapshot=revision;
  let result;
@@ -96,9 +105,9 @@ async function check(){
  message(ui[lang].ready);coach('checked');return result.steps;
 }
 function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function setBusy(value){busy=value;for(const id of ['run','check','first','square','load','language','token','save','reset','lesson','markerTemplate'])el(id).disabled=value;el('workspace').inert=value;}
+function setBusy(value){busy=value;for(const id of ['run','check','first','square','load','language','token','save','reset','lesson','markerTemplate','runPython','pythonFromBlocks','pythonSource'])el(id).disabled=value;el('workspace').inert=value;}
 async function refresh(){const status=await api('status');el('state').textContent=JSON.stringify(status,null,2);return status;}
-async function stop(){aborted=true;try{await api('stop');message(ui[lang].stopping);coach('stop');await refresh();}catch(error){message(ui[lang].unknown+' '+error.message);coach('unknown');}}
+async function stop(){aborted=true;if(programRun){try{await api('program_stop',{run_id:programRun});}catch(error){}}try{await api('stop');message(ui[lang].stopping);coach('stop');await refresh();}catch(error){message(ui[lang].unknown+' '+error.message);coach('unknown');}}
 async function run(){
  if(busy)return;activeStep=null;runSource=null;attemptReport=null;el('attemptDownload').disabled=true;el('lessonReport').textContent='';setBusy(true);aborted=false;let completed=false;let beatPending=false;
  try{
@@ -171,10 +180,71 @@ el('language').onchange=()=>{
  let steps;try{steps=stepsFromWorkspace();}catch(error){el('language').value=lang;fail(error);return;}
  lang=el('language').value;workspace.dispose();translate();initialise(steps);
 };
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)stop();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)stop();if(document.hidden&&videoOn)toggleVideo();});
 window.addEventListener('pagehide',()=>{
- if(!session)return;
+ if(programRun)fetch('/api',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','Authorization':'Bearer '+el('token').value},body:JSON.stringify({action:'program_stop',run_id:programRun})}).catch(()=>{});
+ if(!session&&!programRun)return;
  aborted=true;
  fetch('/api',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','Authorization':'Bearer '+el('token').value},body:JSON.stringify({action:'stop'})}).catch(()=>{});
 });
+function showProgram(result){
+ const text=pyUi[lang];const out=el('programOutput');
+ let summary=result.state==='running'?text.running:(text.reasons[result.reason]||result.reason);
+ if(result.error){summary+=': '+(result.error.code?result.error.code+' — ':'')+result.error.type+': '+result.error.message+(result.error.line?` (${text.line} ${result.error.line})`:'');}
+ out.dataset.status=result.state;
+ out.textContent=(result.output||'')+(result.truncated?'\n'+text.truncated:'')+'\n'+summary;
+ return summary;
+}
+function markPythonLine(line){
+ // Only map back to blocks when the program is exactly the Python generated from them.
+ if(!line||el('pythonSource').value!==blocksPython)return;
+ const index=sourceMap.findIndex(entry=>entry.python_line===line);
+ if(index>=0)markBlock(index);
+}
+async function runPython(){
+ if(busy)return;setBusy(true);aborted=false;el('lessonReport').textContent='';delete el('lessonReport').dataset.status;
+ try{
+  const started=await api('program_start',{source:el('pythonSource').value,lesson:el('lesson').value,language:lang});
+  programRun=started.run_id;showProgram(started);coach('waiting');
+  let result=started;
+  while(result.state==='running'||result.state==='starting'){await sleep(300);result=await api('program_status',{run_id:programRun});showProgram(result);try{await refresh();}catch(error){}}
+  const summary=showProgram(result);message(summary);
+  if(result.error)markPythonLine(result.error.line);
+  coach(result.reason==='COMPLETED'?'program_finished':result.reason==='STOPPED'?'stop':(result.error&&result.error.code)||result.reason||'unknown');
+  if(result.assessment){el('lessonReport').dataset.status=result.assessment.status;el('lessonReport').textContent=result.assessment.message+(result.assessment.reached===undefined?'':` (${result.assessment.reached}/${result.assessment.required})`);}
+ }catch(error){
+  if(error.code==='PROGRAM_REJECTED'&&error.line)markPythonLine(error.line);
+  fail(error);
+ }finally{programRun=null;setBusy(false);try{await refresh();}catch(error){}}
+}
+async function toggleVideo(){
+ videoOn=!videoOn;el('videoToggle').setAttribute('aria-pressed',String(videoOn));el('videoToggle').textContent=videoOn?pyUi[lang].videoOff:pyUi[lang].videoOn;
+ if(!videoOn){el('video').hidden=true;el('videoStatus').textContent='';return;}
+ const times=[];
+ while(videoOn){
+  const started=performance.now();
+  try{
+   const response=await fetch('/video/frame',{headers:{'Authorization':'Bearer '+el('token').value},cache:'no-store',signal:AbortSignal.timeout(2000)});
+   if(!response.ok){
+    const failure=await response.json().catch(()=>({}));
+    el('video').hidden=true;  // never leave an old frame on screen
+    el('videoStatus').textContent=failure.code==='VIDEO_STALE'?pyUi[lang].videoStale:pyUi[lang].videoUnavailable+(failure.code?' ('+failure.code+')':'');
+   }else{
+    const blob=await response.blob();const request=performance.now()-started;
+    const age=Number(response.headers.get('X-Zymyr-Frame-Age-Ms'));const source=response.headers.get('X-Zymyr-Frame-Source')||'';
+    const url=URL.createObjectURL(blob);el('video').src=url;el('video').hidden=false;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=url;
+    times.push(performance.now());while(times.length>20)times.shift();
+    const fps=times.length>1?(times.length-1)*1000/(times[times.length-1]-times[0]):0;
+    const test=source==='test_pattern';el('videoStatus').dataset.test=String(test);
+    el('videoStatus').textContent=(test?pyUi[lang].videoTest+' ':'')+pyUi[lang].latency.replace('%1',Math.round(age+request)).replace('%2',Math.round(age)).replace('%3',Math.round(request)).replace('%4',fps.toFixed(1))+(response.headers.get('X-Zymyr-Capture-Age-Known')==='0'?' · '+pyUi[lang].ageUnknown:'');
+    el('video').dataset.frameSeq=response.headers.get('X-Zymyr-Frame-Seq');
+   }
+  }catch(error){el('video').hidden=true;el('videoStatus').textContent=pyUi[lang].videoUnavailable+' '+error.message;}
+  await sleep(100);
+ }
+}
+el('pythonFromBlocks').onclick=async()=>{try{await check();el('pythonSource').value=python;blocksPython=python;}catch(error){fail(error);}};
+el('runPython').onclick=runPython;
+el('videoToggle').onclick=toggleVideo;
 translate();initialise(first);
+el('pythonSource').value=python||'from zymyr import Drone\n\nwith Drone() as drone:\n    drone.takeoff(z=0.8)\n    drone.land()\n';

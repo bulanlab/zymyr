@@ -9,11 +9,29 @@ import threading
 import time
 from .core import FlightError, Supervisor
 from .mission import compile_mission
+from .sandbox import RUN_ACTIONS, ProgramRunner
+from .video import STALE_AFTER
+
+MAX_REQUEST_BYTES = 256 * 1024
 
 
-def make_server(supervisor, token, port=8080, teacher=None):
+def assess(supervisor, lesson, language):
+    """Lesson assessment from server-owned evidence of the latest session."""
+    t = supervisor.backend.telemetry()
+    supervisor.recording.sample(supervisor.clock(), t, supervisor.limits.telemetry_age, supervisor.latched and supervisor.reason != "LAND_REQUEST", force=True)
+    return supervisor.recording.report(lesson, language,
+        supervisor.state == "LANDED" and not supervisor.command and not t.armed and t.landed and supervisor.reason == "LAND_REQUEST")
+
+
+def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=None, programs=True):
+    """Create the loopback API. ``programs`` enables sandboxed student Python;
+    ``video`` is an object with latest()/stats() (see zymyr.video)."""
     if len(token) < 24:
         raise ValueError("Use a random token with at least 24 characters")
+    if programs and runner is None:
+        runner = ProgramRunner(supervisor)
+    if not programs:
+        runner = None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -27,7 +45,33 @@ def make_server(supervisor, token, port=8080, teacher=None):
             self.end_headers()
             self.wfile.write(data)
 
+        def master(self):
+            return hmac.compare_digest(self.headers.get("Authorization", ""), "Bearer "+token)
+
+        def video_frame(self):
+            if not self.master():
+                return self.respond(401, dict(code="AUTH", message="Invalid credential"))
+            item = video.latest() if video is not None else None
+            if item is None:
+                return self.respond(503, dict(code="VIDEO_UNAVAILABLE", message="No camera frame available"))
+            frame, age = item
+            if age > STALE_AFTER:
+                return self.respond(503, dict(code="VIDEO_STALE", message="Latest camera frame is too old", age=round(age, 3)))
+            self.send_response(200)
+            self.send_header("Content-Type", frame.mime)
+            self.send_header("Content-Length", str(len(frame.data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Zymyr-Frame-Seq", str(frame.seq))
+            self.send_header("X-Zymyr-Frame-Age-Ms", str(round(age * 1000, 1)))
+            self.send_header("X-Zymyr-Capture-Age-Known", "1" if frame.capture_age is not None else "0")
+            self.send_header("X-Zymyr-Frame-Source", frame.source)
+            self.end_headers()
+            self.wfile.write(frame.data)
+
         def do_GET(self):
+            if self.path == "/video/frame":
+                return self.video_frame()
             assets = {"/": ("index.html", "text/html; charset=utf-8"),
                       "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
                       "/editor": ("editor.html", "text/html; charset=utf-8"),
@@ -47,7 +91,7 @@ def make_server(supervisor, token, port=8080, teacher=None):
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(content)
 
@@ -55,19 +99,45 @@ def make_server(supervisor, token, port=8080, teacher=None):
             self.connection.settimeout(3)
             if self.path != "/api":
                 return self.respond(404, dict(code="PATH", message="Unknown endpoint"))
-            if not hmac.compare_digest(self.headers.get("Authorization", ""), "Bearer "+token):
-                return self.respond(401, dict(code="AUTH", message="Invalid credential"))
+            run = None
+            if not self.master():
+                run = runner.run_for_token(self.headers.get("Authorization", "")) if runner else None
+                if run is None:
+                    return self.respond(401, dict(code="AUTH", message="Invalid credential"))
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 16384:
+                if not 0 < length <= MAX_REQUEST_BYTES:
                     raise FlightError("SIZE", "Request too large or empty")
                 data = json.loads(self.rfile.read(length), parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
                 if not isinstance(data, dict):
                     raise ValueError("Expected an object")
                 action = data.get("action")
                 session = data.get("session")
+                if run is not None and action not in RUN_ACTIONS:
+                    raise FlightError("PROGRAM_FORBIDDEN", "Student programs cannot use this action")
                 with supervisor.lock:
-                    if action == "compile_mission":
+                    if action in ("program_start", "program_status", "program_stop"):
+                        if runner is None:
+                            raise FlightError("PROGRAM_DISABLED", "Student Python is disabled on this server")
+                        if action == "program_start":
+                            language = data.get("language", "ru")
+                            lesson = data.get("lesson")
+                            if lesson is not None and not isinstance(lesson, str):
+                                raise ValueError("lesson")
+                            result = runner.start(data.get("source"), lesson, language)
+                        elif action == "program_stop":
+                            result = runner.stop(data.get("run_id"))
+                        else:
+                            result = runner.status(data.get("run_id"))
+                            current = runner.current
+                            if (result["state"] not in ("starting", "running") and result["lesson"]
+                                    and current.session and supervisor.session is None
+                                    and supervisor.recording.session == current.session
+                                    and supervisor.state in ("LANDED", "IDLE")):
+                                result["assessment"] = assess(supervisor, result["lesson"], current.language)
+                    elif action == "video_status":
+                        result = video.stats() if video is not None else dict(available=False, configured=False)
+                    elif action == "compile_mission":
                         result = compile_mission(data.get("steps"), supervisor.limits)
                     elif action == "teacher_limits":
                         if teacher is None:
@@ -75,6 +145,8 @@ def make_server(supervisor, token, port=8080, teacher=None):
                         result = teacher.update(supervisor, data.get("password"), data.get("limits"))
                     elif action == "acquire":
                         result = dict(session=supervisor.acquire())
+                        if run is not None:
+                            runner.bind_session(run, result["session"])
                     elif action == "status":
                         result = supervisor.status()
                     elif action == "stop":
@@ -86,10 +158,7 @@ def make_server(supervisor, token, port=8080, teacher=None):
                     else:
                         supervisor.owner(session)
                         if action in ("lesson_report", "attempt_report"):
-                            t = supervisor.backend.telemetry()
-                            supervisor.recording.sample(supervisor.clock(), t, supervisor.limits.telemetry_age, supervisor.latched and supervisor.reason != "LAND_REQUEST", force=True)
-                            result = supervisor.recording.report(data.get("lesson"), data.get("language", "ru"),
-                                supervisor.state == "LANDED" and not supervisor.command and not t.armed and t.landed and supervisor.reason == "LAND_REQUEST")
+                            result = assess(supervisor, data.get("lesson"), data.get("language", "ru"))
                             if action == "attempt_report":
                                 result = dict(schema_version=1, lesson=data.get("lesson"), assessment=result,
                                     source=type(supervisor.backend).__name__,
@@ -126,14 +195,21 @@ def make_server(supervisor, token, port=8080, teacher=None):
                             raise FlightError("ACTION", "Unknown action")
                 self.respond(200, result)
             except FlightError as exc:
-                self.respond(409, dict(code=exc.code, message=str(exc), step_index=getattr(exc, "step_index", None)))
+                self.respond(409, dict(code=exc.code, message=str(exc), step_index=getattr(exc, "step_index", None),
+                                       line=getattr(exc, "line", None)))
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
                 self.respond(400, dict(code="INVALID_ARGUMENT", message=str(exc)))
             except Exception:
                 supervisor.stop("SERVER_ERROR")
                 self.respond(500, dict(code="SERVER_ERROR", message="Mission service failed"))
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    server.runner = runner
+    server.video = video
+    if runner is not None:
+        runner.endpoint = "http://127.0.0.1:%d" % server.server_port
+    return server
 
 
 def main():
@@ -141,22 +217,37 @@ def main():
     parser.add_argument("--backend", choices=("px4", "test"), default="px4")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--log", default="artifacts/events.json")
+    parser.add_argument("--no-student-python", action="store_true",
+                        help="Disable sandboxed execution of student Python programs")
+    parser.add_argument("--no-video", action="store_true", help="Disable the browser camera view")
     args = parser.parse_args()
+    video = None
     if args.backend == "test":
         from .testing import TestBackend
         backend = TestBackend()
         print("TEST DOUBLE ONLY: no flight dynamics, camera or PX4", flush=True)
+        if not args.no_video:
+            from .video import TestCamera
+            video = TestCamera(backend)
+            print("VIDEO: synthetic test pattern, not a camera", flush=True)
     else:
         # Real hardware is deliberately gated until the integration has been accepted.
         if os.environ.get("ZYMYR_SITL") != "1":
             raise SystemExit("PX4 backend currently requires ZYMYR_SITL=1; hardware acceptance pending")
         from zymyr_bridge.backend import PX4Backend
         backend = PX4Backend()
+        if not args.no_video:
+            try:
+                from zymyr_bridge.camera_feed import CameraFeed
+                video = CameraFeed()
+            except Exception as exc:  # Video is optional; never substitute a fake source.
+                print("VIDEO UNAVAILABLE: %s" % exc, flush=True)
     supervisor = Supervisor(backend)
     from .teacher import TeacherControl
     password = os.environ.pop("ZYMYR_TEACHER_PASSWORD", None)
     teacher = TeacherControl(password) if password else None
-    server = make_server(supervisor, os.environ.get("ZYMYR_TOKEN", ""), args.port, teacher)
+    server = make_server(supervisor, os.environ.get("ZYMYR_TOKEN", ""), args.port, teacher,
+                         video=video, programs=not args.no_student_python)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -170,6 +261,8 @@ def main():
             temporary.replace(path)
             time.sleep(0.02)
     finally:
+        if server.runner is not None:
+            server.runner.shutdown()
         supervisor.stop("SERVER_EXIT")
         server.shutdown()
         server.server_close()

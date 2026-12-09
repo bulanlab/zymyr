@@ -19,12 +19,14 @@ The command above explicitly selects a test double. Open the editor locally and 
 
 - One connected sequence of 2–100 commands; exactly one takeoff first and one landing last.
 - Server validation uses current supervisor limits; navigation is map ENU only and stays at least 0.3 m above the floor. Arrival and preflight still use runtime checks.
-- Source Python is compiled from allowed data fields. It is downloaded for the user; it is **never executed with eval/exec on the server**.
+- Source Python is compiled from allowed data fields. The service process **never executes it with eval/exec**. The separate "Python program" panel sends Python (from blocks or typed) to `program_start`, which runs it in an isolated, resource-limited child process with a run-scoped credential; see docs/STUDENT_PYTHON_VIDEO.ru.md.
 - Browser execution interprets the validated command list, acquires a control lease, renews it, waits for each command and releases ownership. This is not a Python interpreter.
 - The captured sequence is fixed for the run. Closing/hiding the tab, heartbeat failure, command failure or the stop button interrupts progress and requests controlled landing. A lost request is not proof of landing; PX4/lease failsafe remains essential.
 - After landing/abort, reset is a separate explicit action. No automatic restart.
 - The displayed Python is invalidated when blocks change. Python downloads do not contain credentials.
-- No built-in unrestricted Python editor, repeat/condition blocks, marker-search blocks, video or arbitrary-code sandbox yet. SDK examples remain the way to use marker missions.
+- Python panel: run, output (64 KiB cap), stop (kills the program and latches landing), server lesson assessment, and the error line highlights its block when the program is unchanged from the blocks. Allowed modules: zymyr, math, time, random.
+- Camera view polls `/video/frame` (~10 fps), shows an approximate latency (frame age at the server plus request time, not glass-to-glass) and hides stale frames. With `--backend test` it is a labelled synthetic test pattern, not a camera.
+- Not yet: repeat/condition blocks, OS-level sandbox isolation (dedicated user/namespace), video verified with Gazebo or a real camera.
 - Browser status is currently raw engineering telemetry. A classroom-facing translated status view remains to be designed and tested.
 
 ## Teacher limits

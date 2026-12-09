@@ -26,7 +26,9 @@ Single owner, serialized commands, idempotent request IDs within a session, fini
 
 Setpoint movement is bounded by requested speed and PX4 gets speed parameters as well. This is not proof that actual speed or stopping distance satisfies the limit: measure the physical trajectory. Yaw slew is delegated to PX4 and needs separate tuning.
 
-The HTTP service binds to loopback only. A random bearer credential is required. The prototype has one trusted operator role, including reset; teacher/student role separation, password storage, approval tied to program hash and untrusted-code isolation are NOT implemented. Do not expose the service to a school network as-is. DDS access is not authenticated by this credential. Production remote access requires a gateway and isolation of student processes from DDS and hardware devices.
+The HTTP service binds to loopback only. A random bearer credential is required. The prototype has one trusted operator role, including reset; teacher/student role separation, password storage, approval tied to program hash and OS-level untrusted-code isolation are NOT implemented. Do not expose the service to a school network as-is. DDS access is not authenticated by this credential. Production remote access requires a gateway and isolation of student processes from DDS and hardware devices.
+
+Student programs submitted through `program_start` run in a separate `python -I` process with resource limits, a static AST policy, restricted builtins, an audit hook (no processes, file writes, UDP/DDS or sockets other than the service) and a run-scoped credential limited to flight actions. This is defence in depth inside Python, not an OS security boundary; a dedicated user and network namespace are still required. Allowed modules: `zymyr` (`Drone`, `FlightError`, `Position`, `Marker`), `math`, `time`, `random`. Details and limits: docs/STUDENT_PYTHON_VIDEO.ru.md.
 
 The backend currently requires the explicit SITL environment flag. That flag is an operational guard, not a security boundary. Hardware release requires the acceptance gates in HANDOFF.md.
 
@@ -34,7 +36,7 @@ Map pose is computed from camera pixels and published to PX4 external vision; op
 
 ## Error codes
 
-`AUTH`, `SESSION`, `BUSY`, `INVALID_ARGUMENT`, `GEOFENCE`, `SPEED_LIMIT`, `FRAME`, `POSITION_INVALID`, `STALE_TELEMETRY`, `BATTERY_LOW`, `NOT_FLYING`, `ALREADY_FLYING`, `STOP_LATCHED`, `TIMEOUT`, `CONNECTION`, `MARKER_NOT_FOUND`. During execution, lease loss, geofence breach or loss of control may finish a command with a corresponding failure code. These codes are stable machine-readable values; UI translation belongs in kk/ru/en message catalogues.
+`AUTH`, `SESSION`, `BUSY`, `PROGRAM_REJECTED`, `PROGRAM_BUSY`, `PROGRAM_FORBIDDEN`, `PROGRAM_DISABLED`, `VIDEO_UNAVAILABLE`, `VIDEO_STALE`, `INVALID_ARGUMENT`, `GEOFENCE`, `SPEED_LIMIT`, `FRAME`, `POSITION_INVALID`, `STALE_TELEMETRY`, `BATTERY_LOW`, `NOT_FLYING`, `ALREADY_FLYING`, `STOP_LATCHED`, `TIMEOUT`, `CONNECTION`, `MARKER_NOT_FOUND`. During execution, lease loss, geofence breach or loss of control may finish a command with a corresponding failure code. These codes are stable machine-readable values; UI translation belongs in kk/ru/en message catalogues.
 
 ## Version and source verification
 
