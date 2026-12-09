@@ -23,15 +23,11 @@ class WorldTests(unittest.TestCase):
                 '<plugin entity_name="*" entity_type="world" filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>'
                 '</plugins></server_config>')
             model=root/'models/x500_flow/model.sdf'
-            model.write_text('<sdf version="1.9"><model name="x500_flow"><link name="base_link"/><link name="lidar_sensor_link"/></model></sdf>')
+            model.write_text('<sdf version="1.9"><model name="x500_flow"><link name="base_link"/></model></sdf>')
             config=root/'map.json'
             config.write_text(json.dumps(dict(markers=[dict(id=0,x=0,y=0,size=.3)])))
             for _ in range(2):generate(root,root/'out',config)
             self.assertEqual(len(ET.parse(model).findall('.//sensor[@name="down"]')),1)
-            self.assertIsNone(ET.parse(model).find('.//link[@name="zymyr_camera"]'))
-            self.assertIsNone(ET.parse(model).find('.//joint[@name="zymyr_camera_joint"]'))
-            self.assertIsNone(ET.parse(model).find('.//link[@name="base_link"]/sensor[@name="down"]'))
-            self.assertEqual(ET.parse(model).findtext('.//link[@name="lidar_sensor_link"]/sensor[@name="down"]/pose'), '0 0 -0.10 0 1.5707963267948966 0')
             world=ET.parse(root/'out/cage.sdf')
             self.assertEqual(world.findtext("world/scene/shadows"), "false")
             self.assertEqual(world.findtext("world/light/cast_shadows"), "false")

@@ -151,22 +151,11 @@ def generate(source,output,map_file):
                                publish_nested_model_pose="false",
                                use_pose_vector_msg="true", update_frequency="60").items():
             ET.SubElement(pose, key).text = value
-    # Mount the down camera on an existing link. Adding a new fixed-joint link
-    # changes the vehicle dynamics graph and can pin the model in DART.
-    host = model.find("link[@name='lidar_sensor_link']")
-    if host is None:
-        host = model.find("link[@name='base_link']")
-    if host is None:
-        raise ValueError("x500_flow lacks a camera mounting link")
-    if host.find("sensor[@name='down']") is None:
-        camera = ET.fromstring('''<sensor name="down" type="camera"><pose relative_to="base_link">0 0 -0.10 0 1.5707963267948966 0</pose><always_on>true</always_on><update_rate>30</update_rate><topic>/zymyr/down/image</topic><camera><horizontal_fov>1.6</horizontal_fov><image><width>640</width><height>480</height><format>R8G8B8</format></image><clip><near>0.02</near><far>20</far></clip><camera_info_topic>/zymyr/down/camera_info</camera_info_topic></camera></sensor>''')
-        host.append(camera)
-    old_camera = model.find("link[@name='zymyr_camera']")
-    if old_camera is not None:
-        model.remove(old_camera)
-    old_joint = model.find("joint[@name='zymyr_camera_joint']")
-    if old_joint is not None:
-        model.remove(old_joint)
+    if model.find("link[@name='zymyr_camera']") is None:
+        camera=ET.fromstring('''<link name="zymyr_camera"><pose relative_to="base_link">0 0 -0.10 0 1.5707963267948966 0</pose><inertial><mass>0.01</mass><inertia><ixx>0.00001</ixx><iyy>0.00001</iyy><izz>0.00001</izz></inertia></inertial><sensor name="down" type="camera"><always_on>true</always_on><update_rate>30</update_rate><topic>/zymyr/down/image</topic><camera><horizontal_fov>1.6</horizontal_fov><image><width>640</width><height>480</height><format>R8G8B8</format></image><clip><near>0.02</near><far>20</far></clip><camera_info_topic>/zymyr/down/camera_info</camera_info_topic></camera></sensor></link>''')
+        model.append(camera)
+        joint=ET.SubElement(model,"joint",name="zymyr_camera_joint",type="fixed")
+        ET.SubElement(joint,"parent").text="base_link";ET.SubElement(joint,"child").text="zymyr_camera"
     ET.indent(tree);tree.write(model_path,encoding="utf-8",xml_declaration=True)
 
 if __name__=="__main__":
