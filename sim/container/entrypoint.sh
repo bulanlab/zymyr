@@ -13,9 +13,9 @@ export XDG_RUNTIME_DIR=/tmp/zymyr-runtime
 export ZYMYR_TOKEN="${ZYMYR_TOKEN:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}"
 # SITL-only profile: no physical RC; never copy this setting onto a drone.
 export PX4_PARAM_COM_RC_IN_MODE=4 PX4_PARAM_COM_OF_LOSS_T=0.5 PX4_PARAM_COM_OBL_RC_ACT=4
-export PX4_PARAM_EKF2_OF_CTRL=1 PX4_PARAM_EKF2_RNG_CTRL=2 PX4_PARAM_EKF2_EV_CTRL=1
-# Indoor flat-floor reference: range is fused continuously; GNSS is unavailable.
-export PX4_PARAM_EKF2_HGT_REF=2 PX4_PARAM_EKF2_GPS_CTRL=0
+export PX4_PARAM_EKF2_OF_CTRL=1 PX4_PARAM_EKF2_RNG_CTRL=2 PX4_PARAM_EKF2_EV_CTRL=3
+# Indoor vision reference: stable ArUco vertical pose anchors height; GNSS is unavailable.
+export PX4_PARAM_EKF2_HGT_REF=3 PX4_PARAM_EKF2_GPS_CTRL=0
 export PX4_PARAM_MPC_XY_VEL_MAX=0.5 PX4_PARAM_MPC_Z_VEL_MAX_UP=0.5 PX4_PARAM_MPC_Z_VEL_MAX_DN=0.4
 mkdir -p "$XDG_RUNTIME_DIR" /opt/zymyr/logs
 chmod 700 "$XDG_RUNTIME_DIR"

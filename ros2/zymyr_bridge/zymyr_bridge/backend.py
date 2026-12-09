@@ -41,6 +41,7 @@ class PX4Backend:
         self.reset_detected=False
         self.attitude_aligned=False
         self.external_position_fused=False
+        self.external_height_fused=False
         self.last_supervisor_tick=time.monotonic()
         self.map_valid_until=0.
         self.pose_map=None
@@ -89,6 +90,7 @@ class PX4Backend:
     def estimator(self,msg):
         self.attitude_aligned=bool(msg.cs_tilt_align and msg.cs_yaw_align)
         self.external_position_fused=bool(msg.cs_ev_pos)
+        self.external_height_fused=bool(msg.cs_ev_hgt)
         if not self.attitude_aligned:
             self.t.valid=False
 
@@ -146,6 +148,7 @@ class PX4Backend:
             return dict(channels=channels, executor_alive=self.thread.is_alive(),
                         attitude_aligned=self.attitude_aligned,
                         external_position_fused=self.external_position_fused,
+                        external_height_fused=self.external_height_fused,
                         map_observation_fresh=now <= self.map_valid_until,
                         reset_counters=self.reset_counters)
 

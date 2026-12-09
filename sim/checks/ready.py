@@ -23,6 +23,7 @@ def wait_ready(timeout=90, *, drone=None, clock=time.monotonic, sleep=time.sleep
             healthy = (status["telemetry_fresh"] and status["position_valid"]
                        and status["battery"] >= .25
                        and diagnostics.get("external_position_fused") is True
+                       and diagnostics.get("external_height_fused") is True
                        and diagnostics.get("map_observation_fresh") is True
                        and resets is not None)
             # Acquire the map frame while disarmed, not halfway through takeoff.

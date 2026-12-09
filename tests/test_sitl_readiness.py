@@ -40,7 +40,7 @@ def test_connection_failure_keeps_error_code():
 
 def healthy_status():
     return dict(telemetry_fresh=True, position_valid=True, battery=.9,
-                diagnostics=dict(external_position_fused=True,
+                diagnostics=dict(external_position_fused=True, external_height_fused=True,
                                  map_observation_fresh=True, reset_counters=[2, 1, 1]))
 
 
@@ -51,7 +51,7 @@ def test_healthy_map_must_stabilize_before_ready():
     assert clock.now == 2
 
 
-@pytest.mark.parametrize("field", ["external_position_fused", "map_observation_fresh", "reset_counters"])
+@pytest.mark.parametrize("field", ["external_position_fused", "external_height_fused", "map_observation_fresh", "reset_counters"])
 def test_missing_map_readiness_is_rejected(field):
     clock = Clock()
     status = healthy_status()
