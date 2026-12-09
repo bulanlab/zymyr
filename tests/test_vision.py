@@ -1,4 +1,5 @@
 import unittest
+import math
 try:
     import cv2
     import numpy as np
@@ -37,3 +38,35 @@ class VisionTests(unittest.TestCase):
         frame=np.full((480,640),255,dtype=np.uint8)
         frame[160:320,240:400]=generate_marker(detector.dictionary,7,160)
         self.assertIsNone(detector.process(frame,np.eye(3),np.zeros(5)))
+
+
+    def test_launch_tag_visible_from_ground_and_takeoff_height(self):
+        # Pinned x500 base rests at ~0.227 m; camera is 0.10 m below it.
+        # Tag surface is ~0.008 m. Use the actual configured tag and camera FOV.
+        import json
+        from pathlib import Path
+        marker = json.loads((Path(__file__).resolve().parents[1]/"config/markers.json").read_text())["markers"][0]
+        detector = MapDetector([marker])
+        focal = 320 / math.tan(1.6 / 2)
+        matrix = np.array([[focal,0.,320.],[0.,focal,240.],[0.,0.,1.]])
+        source = generate_marker(detector.dictionary, marker["id"], 240)
+        rotation = R_BODY_CAMERA.T
+        rvec, _ = cv2.Rodrigues(rotation)
+        for height in (.12, .3, .8, 1.4):
+            camera = np.array([0.,0.,height])
+            pixels, _ = cv2.projectPoints(marker_corners(marker), rvec,
+                                         -rotation @ camera, matrix, np.zeros(5))
+            pixels = pixels.reshape(4,2).astype(np.float32)
+            self.assertTrue(np.all(pixels > [10,10]) and np.all(pixels < [630,470]))
+            transform = cv2.getPerspectiveTransform(np.float32([[0,0],[239,0],[239,239],[0,239]]), pixels)
+            frame = cv2.warpPerspective(source, transform, (640,480),
+                                        flags=cv2.INTER_NEAREST, borderValue=255)
+            pose = detector.process(frame, matrix, np.zeros(5))
+            self.assertIsNotNone(pose, height)
+            self.assertEqual(pose["ids"], [0])
+            self.assertAlmostEqual(pose["position"][2], height+.10, delta=.07)
+        # Former 0.30 m tag is clipped by the vertical FOV while grounded.
+        old = dict(marker, size=.30)
+        pixels, _ = cv2.projectPoints(marker_corners(old), rvec,
+                                     -rotation @ np.array([0.,0.,.12]), matrix, np.zeros(5))
+        self.assertTrue(np.any(pixels[:,:,1] < 0) or np.any(pixels[:,:,1] >= 480))

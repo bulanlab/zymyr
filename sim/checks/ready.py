@@ -12,14 +12,32 @@ def wait_ready(timeout=90, *, drone=None, clock=time.monotonic, sleep=time.sleep
     deadline = clock()+timeout
     next_report = 0
     last = {"error": "No response yet"}
+    stable_since = None
+    previous_resets = None
     while clock() < deadline:
         try:
             status = drone._request("status")
             last = status
-            if status["telemetry_fresh"] and status["position_valid"] and status["battery"] >= .25:
-                report("SITL ready: "+json.dumps(status, allow_nan=False), flush=True)
-                return
+            diagnostics = status.get("diagnostics", {})
+            resets = diagnostics.get("reset_counters")
+            healthy = (status["telemetry_fresh"] and status["position_valid"]
+                       and status["battery"] >= .25
+                       and diagnostics.get("external_position_fused") is True
+                       and diagnostics.get("map_observation_fresh") is True
+                       and resets is not None)
+            # Acquire the map frame while disarmed, not halfway through takeoff.
+            # A reset or lost observation restarts the stability interval.
+            if not healthy or resets != previous_resets:
+                stable_since = None
+            previous_resets = resets
+            if healthy:
+                if stable_since is None:
+                    stable_since = clock()
+                if clock() - stable_since >= 2:
+                    report("SITL ready: "+json.dumps(status, allow_nan=False), flush=True)
+                    return
         except FlightError as exc:
+            stable_since = None
             last = {"error": str(exc), "code": exc.code}
         if clock() >= next_report:
             report("SITL waiting: "+json.dumps(last, allow_nan=False), flush=True)

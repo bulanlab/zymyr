@@ -38,8 +38,43 @@ def test_connection_failure_keeps_error_code():
                    clock=clock, sleep=clock.sleep, report=lambda *a, **kw: None)
 
 
-def test_healthy_status_passes_without_waiting():
+def healthy_status():
+    return dict(telemetry_fresh=True, position_valid=True, battery=.9,
+                diagnostics=dict(external_position_fused=True,
+                                 map_observation_fresh=True, reset_counters=[2, 1, 1]))
+
+
+def test_healthy_map_must_stabilize_before_ready():
     clock = Clock()
-    wait_ready(1, drone=Drone(dict(telemetry_fresh=True, position_valid=True, battery=.9)),
+    wait_ready(3, drone=Drone(healthy_status()),
                clock=clock, sleep=clock.sleep, report=lambda *a, **kw: None)
-    assert clock.now == 0
+    assert clock.now == 2
+
+
+@pytest.mark.parametrize("field", ["external_position_fused", "map_observation_fresh", "reset_counters"])
+def test_missing_map_readiness_is_rejected(field):
+    clock = Clock()
+    status = healthy_status()
+    del status["diagnostics"][field]
+    with pytest.raises(RuntimeError):
+        wait_ready(3, drone=Drone(status), clock=clock, sleep=clock.sleep,
+                   report=lambda *a, **kw: None)
+
+
+@pytest.mark.parametrize("interruption", ["reset", "vision", "connection"])
+def test_unstable_map_restarts_wait(interruption):
+    clock = Clock()
+    class ChangingDrone:
+        def _request(self, method):
+            state = healthy_status()
+            if clock.now >= 1 and interruption == "reset":
+                state["diagnostics"]["reset_counters"] = [3, 1, 1]
+            if clock.now == 1:
+                if interruption == "vision":
+                    state["diagnostics"]["map_observation_fresh"] = False
+                if interruption == "connection":
+                    raise FlightError("CONNECTION", "temporary loss")
+            return state
+    wait_ready(4, drone=ChangingDrone(), clock=clock, sleep=clock.sleep,
+               report=lambda *a, **kw: None)
+    assert clock.now == (3 if interruption == "reset" else 3.25)
