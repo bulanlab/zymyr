@@ -15,16 +15,19 @@ Layers, from outermost:
 
 The child gets a run-scoped credential that can only drive the mission API
 through the supervisor (no reset, teacher limits, video or nested programs).
-This is defence in depth, NOT an OS security boundary: production deployment
-must additionally run the child as a dedicated unprivileged user inside a
-network namespace/container with no DDS, serial or camera devices. See
-docs/STUDENT_PYTHON.md.
+Optional OS layer: with ``user=`` (``zymyr-server --sandbox-user``) the child
+runs as a dedicated unprivileged account without supplementary groups and with
+a per-user process limit; image/sandbox/zymyr-sandbox.nft then restricts that
+account's network traffic to the mission service in the kernel. Without it,
+the Python layers above are defence in depth, NOT an OS security boundary.
+See docs/STUDENT_PYTHON_VIDEO.ru.md.
 """
 import ast
 from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import pwd
 import secrets
 import signal
 import subprocess
@@ -189,6 +192,7 @@ class ProgramRun:
         self.truncated = False
         self.session = None
         self.applied = None
+        self.identity = None
         self.process = None
         self.workdir = None
         self.lock = threading.Lock()
@@ -200,19 +204,48 @@ class ProgramRun:
                         error=self.error, output=self.output.decode("utf-8", "replace"),
                         truncated=self.truncated, elapsed=round(end - self.started, 3),
                         limits=asdict(self.limits), limits_applied=self.applied,
-                        lesson=self.lesson)
+                        identity=self.identity, lesson=self.lesson)
 
 
 class ProgramRunner:
     """Runs at most one student program at a time against one supervisor."""
 
-    def __init__(self, supervisor, limits=None, python=None):
+    # Per-user process/thread cap when a dedicated account is used. The SDK
+    # needs the main thread plus a heartbeat thread; this stops fork bombs.
+    DEDICATED_NPROC = 32
+
+    def __init__(self, supervisor, limits=None, python=None, user=None):
         self.supervisor = supervisor
         self.limits = limits or RunLimits()
         self.python = python or sys.executable
         self.endpoint = None
         self.current = None
         self.lock = threading.RLock()
+        self.account = None
+        if user is not None:
+            try:
+                entry = pwd.getpwnam(user) if isinstance(user, str) else pwd.getpwuid(int(user))
+            except (KeyError, ValueError):
+                raise ValueError("Unknown sandbox user: %s" % user) from None
+            if entry.pw_uid == 0 or entry.pw_gid == 0:
+                raise ValueError("The sandbox user must not be root or in the root group")
+            self.account = entry
+            self._probe()
+
+    def _probe(self):
+        """Fail closed at startup if the account cannot be used or cannot read the SDK."""
+        package_root = str(Path(__file__).resolve().parent.parent)
+        try:
+            result = subprocess.run(
+                [self.python, "-I", "-c", "import sys;sys.path.insert(0,sys.argv[1]);import zymyr._sandbox_child",
+                 package_root], user=self.account.pw_uid, group=self.account.pw_gid, extra_groups=[],
+                cwd="/", env={"PATH": "/usr/bin:/bin"}, capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError("Cannot start programs as %s (needs root or CAP_SETUID/CAP_SETGID): %s"
+                             % (self.account.pw_name, exc)) from None
+        if result.returncode != 0:
+            raise ValueError("Sandbox user %s cannot load the SDK: %s" % (
+                self.account.pw_name, result.stderr.decode(errors="replace").strip()[-300:]))
 
     # -- credential checks used by the HTTP server --------------------------
     def run_for_token(self, header):
@@ -239,6 +272,10 @@ class ProgramRunner:
             run = ProgramRun(source, self.limits, lesson, language)
             self.current = run
         run.workdir = tempfile.mkdtemp(prefix="zymyr-run-")
+        identity = {}
+        if self.account:
+            os.chown(run.workdir, self.account.pw_uid, self.account.pw_gid)
+            identity = dict(user=self.account.pw_uid, group=self.account.pw_gid, extra_groups=[])
         package_root = str(Path(__file__).resolve().parent.parent)
         bootstrap = ("import sys;sys.path.insert(0,sys.argv[1]);"
                      "from zymyr._sandbox_child import main;main()")
@@ -249,7 +286,7 @@ class ProgramRunner:
                 [self.python, "-I", "-X", "utf8", "-c", bootstrap, package_root, str(write_fd)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 cwd=run.workdir, env=env, start_new_session=True, pass_fds=(write_fd,),
-                close_fds=True)
+                close_fds=True, **identity)
         except OSError as exc:
             os.close(read_fd)
             os.close(write_fd)
@@ -257,7 +294,7 @@ class ProgramRunner:
             raise FlightError("PROGRAM_SPAWN", "Could not start the program process") from exc
         os.close(write_fd)
         config = dict(source=source, endpoint=self.endpoint, token=run.token,
-                      limits=asdict(self.limits))
+                      limits=dict(asdict(self.limits), nproc=self.DEDICATED_NPROC if self.account else None))
         try:
             run.process.stdin.write(json.dumps(config).encode())
             run.process.stdin.close()
@@ -322,6 +359,7 @@ class ProgramRunner:
                 reason = "EXITED"
         with run.lock:
             run.applied = report.get("limits_applied")
+            run.identity = report.get("identity")
         state = "finished" if reason == "COMPLETED" else ("stopped" if reason == "STOPPED" else "failed")
         self._finish(run, state, reason, code, report.get("error"))
 

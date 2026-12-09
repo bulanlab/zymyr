@@ -30,6 +30,8 @@ def apply_limits(limits):
         "RLIMIT_FSIZE": (0, 0),
         "RLIMIT_CORE": (0, 0),
     }
+    if limits.get("nproc"):  # only meaningful for a dedicated account
+        wanted["RLIMIT_NPROC"] = (limits["nproc"], limits["nproc"])
     for name, value in wanted.items():
         key = getattr(resource, name, None)
         if key is None:
@@ -145,6 +147,7 @@ def main():
         config = json.loads(sys.stdin.buffer.read(1024 * 1024))
         sys.stdin.close()
         report["limits_applied"] = apply_limits(config["limits"])
+        report["identity"] = dict(uid=os.getuid(), euid=os.geteuid(), gid=os.getgid(), groups=sorted(os.getgroups()))
         os.environ.clear()
         os.environ["ZYMYR_URL"] = config["endpoint"]
         os.environ["ZYMYR_TOKEN"] = config["token"]

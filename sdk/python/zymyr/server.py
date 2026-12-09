@@ -220,6 +220,8 @@ def main():
     parser.add_argument("--no-student-python", action="store_true",
                         help="Disable sandboxed execution of student Python programs")
     parser.add_argument("--no-video", action="store_true", help="Disable the browser camera view")
+    parser.add_argument("--sandbox-user", default=os.environ.get("ZYMYR_SANDBOX_USER"),
+                        help="Run student programs as this unprivileged account (service must start as root)")
     args = parser.parse_args()
     video = None
     if args.backend == "test":
@@ -246,8 +248,24 @@ def main():
     from .teacher import TeacherControl
     password = os.environ.pop("ZYMYR_TEACHER_PASSWORD", None)
     teacher = TeacherControl(password) if password else None
+    programs = not args.no_student_python
+    runner = None
+    if programs:
+        if args.sandbox_user:
+            from .sandbox import ProgramRunner
+            try:
+                runner = ProgramRunner(supervisor, user=args.sandbox_user)
+            except ValueError as exc:
+                raise SystemExit("Student Python sandbox: %s" % exc)
+            print("STUDENT PYTHON: separate account %s" % args.sandbox_user, flush=True)
+        elif hasattr(os, "geteuid") and os.geteuid() == 0:
+            # Never run untrusted student code as root.
+            programs = False
+            print("STUDENT PYTHON DISABLED: running as root without --sandbox-user", flush=True)
+        else:
+            print("STUDENT PYTHON: same account as the service (no OS-level isolation)", flush=True)
     server = make_server(supervisor, os.environ.get("ZYMYR_TOKEN", ""), args.port, teacher,
-                         video=video, programs=not args.no_student_python)
+                         runner=runner, video=video, programs=programs)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

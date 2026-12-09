@@ -12,7 +12,9 @@ English summary at the end.
 | API сервиса | `sdk/python/zymyr/server.py` | `program_start`, `program_status`, `program_stop`, учётные данные запуска, `video_status`, `GET /video/frame` |
 | Видео | `sdk/python/zymyr/video.py`, `ros2/zymyr_bridge/zymyr_bridge/camera_feed.py` | Буфер последнего кадра, синтетический тестовый шаблон для TestBackend, JPEG-кадры из ROS-темы `/zymyr/down/image` |
 | Редактор | `sdk/python/zymyr/static/editor.*` | Панель «Программа на Python» (из блоков или вручную), вывод, остановка, подсветка блока по строке ошибки; панель видео с оценкой задержки; тексты kk/ru/en |
-| Проверки | `tests/test_sandbox.py`, `tests/test_video.py`, `web/tests/editor.cjs` | 36 новых pytest-проверок и 4 новых браузерных сценария |
+| Изоляция ОС | `ProgramRunner(user=...)`, `zymyr-server --sandbox-user`, `image/sandbox/` | Отдельная учётная запись без доп. групп, `RLIMIT_NPROC`, правила nftables, запрет запуска от root |
+| Уроки | `lessons/*/lesson.{kk,ru,en}.md` | Раздел о запуске урока в веб-редакторе через Python |
+| Проверки | `tests/test_sandbox.py`, `tests/test_sandbox_os.py`, `tests/test_video.py`, `web/tests/editor.cjs` | Новые pytest-проверки и 4 новых браузерных сценария |
 
 PX4, Gazebo, лимиты полёта, проверки супервизора, SITL-тесты и `backend.py` не изменялись.
 
@@ -28,6 +30,8 @@ PX4, Gazebo, лимиты полёта, проверки супервизора,
 4. **Статическая проверка (AST) до запуска.** Импорт только `zymyr`, `math`, `time`, `random`; запрещены имена с `__` (кроме чтения `__name__`), атрибуты с `_`, интроспекция кадров/генераторов/трассировок (`gi_frame`, `f_globals`, `tb_frame` и т. п.), `str.format`/`format_map` (вместо них f-строки); не больше 32 КиБ и 20 000 узлов. Ошибка возвращается с номером строки.
 5. **Ограниченные builtins и audit hook (PEP 578) в дочернем процессе.** Удалены `open`, `eval`, `exec`, `compile`, `input`, `getattr`/`setattr`/`delattr`, `globals`/`locals`/`vars`, `dir`, `help`, `__import__` и др. Модуль `zymyr` для ученика — фасад только с `Drone`, `FlightError`, `Position`, `Marker`. Неотключаемый audit hook блокирует запуск процессов (`os.system`, `subprocess`, `fork`, `exec*`, `posix_spawn`), запись файлов и чтение вне каталогов Python, удаление/переименование файлов, листинг каталогов, `ctypes`, новые импорты, `exec`/`compile` после старта, UDP и любые сокеты кроме TCP к адресу и порту сервиса, DNS-запросы к другим хостам, `bind`. Это и есть запрет обхода управляющего сервиса: прямой DDS-трафик (UDP) к PX4 и посторонние сетевые соединения невозможны из Python-кода.
 6. **Ограниченный ключ запуска.** Программа получает отдельный случайный ключ, а не ключ оператора. С ним доступны только `acquire`, `heartbeat`, `release`, `command`, `result`, `status`, `stop`, `marker`, `led`, `lesson_report`, `compile_mission`. Запрещены `reset`, `teacher_limits`, `attempt_report`, `program_*`, `video_status`, `GET /video/frame` (код `PROGRAM_FORBIDDEN`). Ключ перестаёт действовать сразу после завершения программы.
+
+7. **Уровень ОС (включается при развёртывании).** С `--sandbox-user` (или `ZYMYR_SANDBOX_USER`) программа запускается от отдельной непривилегированной учётной записи без дополнительных групп и с `RLIMIT_NPROC=32`. Правила `image/sandbox/zymyr-sandbox.nft` разрешают этой учётной записи только TCP к порту сервиса на loopback, а UDP/multicast DDS, другие порты и хосты блокирует ядро, даже если обойти защиту внутри Python. При старте сервис проверяет, что учётная запись может запустить Python и прочитать SDK, и при ошибке не стартует. Под root без `--sandbox-user` запуск ученического Python отключается. Настройка — `image/sandbox/README.md`.
 
 Одновременно выполняется не больше одной программы; запуск невозможен, пока аппаратом управляет другая сессия (`PROGRAM_BUSY`, `BUSY`).
 
@@ -58,12 +62,41 @@ PX4, Gazebo, лимиты полёта, проверки супервизора,
 
 ## Чем проверено
 
-Python 3.12.3 и 3.13 на Linux x86_64 (облачная среда разработки), Google Chrome через Playwright 1.62.1:
+Python 3.12.3 и 3.13 на Linux x86_64 (облачная среда разработки, root, nftables), Google Chrome for Testing 158 через Playwright 1.62.1, а также GitHub Actions (Ubuntu 24.04, Python 3.12, не root).
 
-- `pytest -m "not sitl"`: **176 passed, 4 skipped** на обеих версиях Python (до изменений: 140 passed, 4 skipped). Пропуски — те же четыре SITL-модуля. JUnit: `artifacts/local-tests-py312.xml` (локально, в Git не входит).
-- `tests/test_sandbox.py` (25): статические отказы; audit hook в отдельном процессе (system, Popen, fork, запись, чтение `/etc`, UDP, AF_UNIX, чужой порт, DNS, exec/compile, новый импорт, listdir, remove, bind — заблокированы; чтение stdlib и подключение к порту сервиса — разрешены); полёт примеров и Python из Blockly через песочницу с оценкой урока; строка ошибки и код `GEOFENCE`; удалённые builtins; ограниченный и отзываемый ключ запуска; остановка летящей программы с посадкой; лимиты CPU, общего времени, памяти (только Linux), вывода; `RLIMIT_FSIZE=0`.
-- `tests/test_video.py` (11): буфер кадров и возраст, отказ от некорректных кадров и часов, формат BMP, тестовый шаблон и его декодирование OpenCV, HTTP-авторизация, заголовки, `VIDEO_STALE`/`VIDEO_UNAVAILABLE`, CSP `img-src 'self' blob:`, кодировщик ROS-кадров на поддельных сообщениях (rgb8 с уменьшением, mono8 с выравниванием строк, отказ на неподдерживаемых и обрезанных данных).
-- `web/tests/editor.cjs`: прежние сценарии плюс Python из блоков → запуск → серверная оценка урока 1; отказ проверки до запуска; остановка летящей программы и подтверждённая посадка; видео тестового шаблона обновляется и скрывается. 6 повторов подряд прошли после исправления гонки остановки.
+- `pytest -m "not sitl"`, Python 3.12, root, `ZYMYR_SANDBOX_OS_TESTS=1`: **184 passed, 5 skipped**. Пропущены четыре SITL-модуля и проверка запуска сервиса не от root.
+- `pytest -m "not sitl"`, Python 3.13, root, без переменной: **182 passed, 7 skipped**. Дополнительно пропущены два теста брандмауэра.
+- До изменений: 140 passed, 4 skipped.
+- `tests/test_sandbox.py` (27):
+  - статические отказы;
+  - audit hook в отдельном процессе: system, Popen, fork, запись, чтение `/etc`, UDP, AF_UNIX, чужой порт, DNS, exec/compile, новый импорт, listdir, remove, bind заблокированы; чтение stdlib и подключение к порту сервиса разрешены;
+  - примеры и Python из Blockly проходят через песочницу с оценкой урока;
+  - самостоятельная программа урока 3 по описанию из текста урока;
+  - строка ошибки и код `GEOFENCE`; удалённые builtins;
+  - ограниченный и отзываемый ключ запуска;
+  - остановка летящей программы с посадкой;
+  - лимиты CPU, общего времени, памяти (только Linux) и вывода; `RLIMIT_FSIZE=0`;
+  - во всех девяти текстах уроков есть раздел о редакторе.
+- `tests/test_sandbox_os.py` (7):
+  - отказ для root и неизвестной учётной записи;
+  - отказ без прав на смену пользователя (проверено под `nobody` через `setpriv`);
+  - программа летит под `nobody` без доп. групп с `RLIMIT_NPROC=32`;
+  - сервис под root без `--sandbox-user` отключает Python;
+  - правила nftables для учётной записи пропускают порт сервиса и блокируют другой TCP-порт, UDP 7400 и multicast DDS, не влияя на другие учётные записи;
+  - полёт программы под `nobody` с включёнными правилами и оценкой урока.
+- `tests/test_video.py` (11):
+  - буфер кадров и возраст; отказ от некорректных кадров и часов;
+  - формат BMP; тестовый шаблон и его декодирование OpenCV;
+  - HTTP-авторизация, заголовки, `VIDEO_STALE`/`VIDEO_UNAVAILABLE`, CSP `img-src 'self' blob:`;
+  - кодировщик ROS-кадров на поддельных сообщениях: rgb8 с уменьшением, mono8 с выравниванием строк, отказ на неподдерживаемых и обрезанных данных.
+- `web/tests/editor.cjs`: прежние сценарии плюс четыре новых:
+  - Python из блоков → запуск → серверная оценка урока 1;
+  - отказ проверки до запуска;
+  - остановка летящей программы и подтверждённая посадка;
+  - видео тестового шаблона обновляется и скрывается.
+
+  Локально 6 из 6 прогонов подряд под обычным сервисом и 4 из 4 с `--sandbox-user nobody`. На GitHub Actions workflow «Blockly editor» прошёл.
+- GitHub Actions для `8d84cfe`: «ZYMYR verification / unit», «Blockly editor» и «Raspberry Pi bench payload» прошли. Задание SITL относится к работе Codex и здесь не оценивается.
 
 Все полёты в этих проверках — кинематический test double, не PX4/Gazebo.
 
@@ -73,10 +106,10 @@ Python 3.12.3 и 3.13 на Linux x86_64 (облачная среда разра�
 2. **Видео в Gazebo:** что `/zymyr/down/image` действительно публикуется в контейнере, кодировки (`rgb8`/`bgr8`), фактическая частота, нагрузка CPU от JPEG вместе с `vision_node`; согласованность часов ROS/Gazebo (`use_sim_time`), иначе возраст будет «неизвестен» или отбракован. `CameraFeed` здесь не запускался: ROS 2 в среде разработки нет.
 3. **Измерение задержки видео «от объектива до экрана»:** снять камерой экран с миллисекундным таймером и сравнить с тем же таймером в браузере, не менее 100 кадров, отдельно по Wi-Fi стенда. Показатель в интерфейсе — только часть этой задержки.
 4. **Raspberry Pi:** время запуска процесса Python (ожидаемо 0,2–1 с), достаточность 768 МиБ адресного пространства на 64-битной Pi OS, работа `RLIMIT_*` в целевом образе, влияние программы ученика на цикл супервизора и `vision_node` под нагрузкой (P11/P12). При необходимости — понизить лимиты.
-5. **Изоляция на уровне ОС — не реализована.** Текущие уровни — это защита внутри Python плюс лимиты процесса. Уязвимость самого CPython или неизвестный обход audit hook дадут коду ученика права пользователя сервиса. Перед использованием в классе нужно запускать дочерний процесс от отдельного непривилегированного пользователя в сетевом namespace/контейнере без доступа к DDS, последовательным портам, камерам и файлам сервиса (например, systemd-run с `PrivateNetwork`/`IPAddressAllow=127.0.0.1`, `DynamicUser`, `ProtectSystem=strict`, `MemoryMax`, `TasksMax`) и проверить это отдельным тестом на Pi. `RLIMIT_NPROC` не используется, потому что он считается на пользователя целиком и ломает поток heartbeat в `Drone`.
+5. **Изоляция ОС на Pi.** Отдельная учётная запись и правила nftables реализованы и проверены в Linux-контейнере (root). На Pi OS не проверены, установщик стенда их не настраивает. Файловая система ограничена только правами Unix и audit hook: mount namespace, read-only корня и seccomp нет. Без `--sandbox-user` (обычный запуск разработчиком не от root) действует только защита внутри Python. Для класса нужен `--sandbox-user` плюс nftables, затем выполнить `sudo ZYMYR_SANDBOX_OS_TESTS=1 python -m pytest tests/test_sandbox_os.py` на самом Pi.
 6. **macOS:** `RLIMIT_AS` там не применяется (`limits_applied` покажет `null`); тест памяти пропускается. Целевая платформа — Linux.
 7. **Педагогическая и языковая проверка** новых текстов kk/ru/en, особенно казахских, носителем языка.
 
 ## English summary
 
-Student Python programs now run server-side in a separate `python -I` process with kernel resource limits (CPU, memory, files, no file creation), a wall-clock deadline, a bounded output buffer, a static AST policy, restricted builtins and an audit hook that blocks process creation, file writes, non-service sockets/UDP (so no direct DDS access) and dynamic code. The child holds a run-scoped API credential that cannot reset, change teacher limits, read video or start programs, and is revoked when the run ends; on failure, stop or timeout the service latches landing. The editor gains a Python panel (from blocks or typed), output, stop, error-line → block highlighting, and a camera view with an approximate latency readout; stale frames are refused rather than shown. Verified only against the kinematic test double (176 passed, 4 skipped on Python 3.12/3.13; browser checks in Chrome). Not verified: PX4/Gazebo, Gazebo camera topic, glass-to-glass latency, Raspberry Pi performance, and OS-level isolation (dedicated user/namespace), which is still required before classroom use.
+Student Python programs now run server-side in a separate `python -I` process with kernel resource limits (CPU, memory, files, no file creation), a wall-clock deadline, a bounded output buffer, a static AST policy, restricted builtins and an audit hook that blocks process creation, file writes, non-service sockets/UDP (so no direct DDS access) and dynamic code. The child holds a run-scoped API credential that cannot reset, change teacher limits, read video or start programs, and is revoked when the run ends; on failure, stop or timeout the service latches landing. The editor gains a Python panel (from blocks or typed), output, stop, error-line → block highlighting, and a camera view with an approximate latency readout; stale frames are refused rather than shown. Verified only against the kinematic test double (176 passed, 4 skipped on Python 3.12/3.13; browser checks in Chrome). An OS layer is available: `--sandbox-user` runs programs under a dedicated account with no supplementary groups and RLIMIT_NPROC, `image/sandbox/zymyr-sandbox.nft` confines that account to the service port in the kernel (UDP/DDS blocked), and student code is never run as root. Not verified: PX4/Gazebo, the Gazebo camera topic, glass-to-glass latency, and Raspberry Pi performance and OS setup (the OS layer was tested in a Linux container as root, not on Pi OS).

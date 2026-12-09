@@ -26,7 +26,8 @@ The command above explicitly selects a test double. Open the editor locally and 
 - The displayed Python is invalidated when blocks change. Python downloads do not contain credentials.
 - Python panel: run, output (64 KiB cap), stop (kills the program and latches landing), server lesson assessment, and the error line highlights its block when the program is unchanged from the blocks. Allowed modules: zymyr, math, time, random.
 - Camera view polls `/video/frame` (~10 fps), shows an approximate latency (frame age at the server plus request time, not glass-to-glass) and hides stale frames. With `--backend test` it is a labelled synthetic test pattern, not a camera.
-- Not yet: repeat/condition blocks, OS-level sandbox isolation (dedicated user/namespace), video verified with Gazebo or a real camera.
+- OS-level isolation is a deployment option: `--sandbox-user` plus image/sandbox/zymyr-sandbox.nft (see image/sandbox/README.md). Started as root without it, the service disables student Python.
+- Not yet: repeat/condition blocks, sandbox OS setup verified on the Pi, video verified with Gazebo or a real camera.
 - Browser status is currently raw engineering telemetry. A classroom-facing translated status view remains to be designed and tested.
 
 ## Teacher limits

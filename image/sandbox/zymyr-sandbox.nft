@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Kernel-level network restriction for the ZYMYR student sandbox account.
+# The account may only open TCP connections to the local mission service.
+# Everything else it sends (UDP/DDS, other ports, other hosts) is rejected.
+# Adjust SANDBOX_USER and SERVICE_PORT to the zymyr-server --sandbox-user and --port values.
+define SANDBOX_USER = "zymyr-student"
+define SERVICE_PORT = 8080
+
+table inet zymyr_sandbox
+delete table inet zymyr_sandbox
+table inet zymyr_sandbox {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid $SANDBOX_USER ip daddr 127.0.0.1 tcp dport $SERVICE_PORT accept
+		meta skuid $SANDBOX_USER ip6 daddr ::1 tcp dport $SERVICE_PORT accept
+		meta skuid $SANDBOX_USER counter reject
+	}
+}

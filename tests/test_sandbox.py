@@ -68,6 +68,13 @@ class StaticPolicyTests(unittest.TestCase):
         for path in sorted(ROOT.glob("lessons/*/starter.py")) + [ROOT / "examples/square.py", ROOT / "examples/takeoff_land.py"]:
             check_source(path.read_text(encoding="utf-8"))
 
+    def test_every_lesson_text_explains_the_editor_run(self):
+        for path in sorted(ROOT.glob("lessons/*/lesson.*.md")):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("/editor", text, path)
+            for module in ("zymyr", "math", "time", "random"):
+                self.assertIn(f"`{module}`", text, path)
+
     def test_blockly_generated_python_passes(self):
         steps = [dict(action="takeoff", z=.8), dict(action="set_led", color="blue"),
                  dict(action="navigate", x=.6, y=0, z=.8, speed=.3), dict(action="find_marker", id=1),
@@ -138,11 +145,11 @@ class GuardTests(unittest.TestCase):
 
 
 class ServerHarness:
-    def __init__(self, limits=None, video=None, programs=True):
+    def __init__(self, limits=None, video=None, programs=True, user=None):
         self.backend = TestBackend()
         self.supervisor = Supervisor(self.backend)
         self.token = "test-only-credential-not-for-deployment"
-        runner = ProgramRunner(self.supervisor, limits) if limits else None
+        runner = ProgramRunner(self.supervisor, limits, user=user) if (limits or user) else None
         self.server = make_server(self.supervisor, self.token, 0, runner=runner, video=video, programs=programs)
         self.url = "http://127.0.0.1:%d" % self.server.server_port
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -212,6 +219,30 @@ class ProgramRunTests(unittest.TestCase):
     def test_square_example(self):
         result = self.h.run((ROOT / "examples/square.py").read_text(), timeout=90, lesson="02_square")
         self.assertEqual(result["reason"], "COMPLETED", result)
+        self.assertEqual(result["assessment"]["status"], "passed", result["assessment"])
+
+    def test_self_contained_marker_lesson(self):
+        """The search pattern described in lessons/03_find_marker/lesson.*.md."""
+        source = (
+            "from zymyr import Drone, FlightError\n"
+            "with Drone() as drone:\n"
+            "    drone.takeoff(0.8)\n"
+            "    found = None\n"
+            "    for x, y in [(0, 0), (0.6, 0), (0.6, 0.6)]:\n"
+            "        drone.navigate(x, y, 0.8, speed=0.3)\n"
+            "        try:\n"
+            "            found = drone.find_marker(1)\n"
+            "            break\n"
+            "        except FlightError as exc:\n"
+            "            if exc.code != 'MARKER_NOT_FOUND':\n"
+            "                raise\n"
+            "    drone.navigate(found.x, found.y, 0.8, speed=0.2)\n"
+            "    print(drone.find_marker(1).source)\n"
+            "    drone.set_led('green')\n"
+            "    drone.land()\n")
+        result = self.h.run(source, timeout=90, lesson="03_find_marker")
+        self.assertEqual(result["reason"], "COMPLETED", result)
+        self.assertIn("test_fixture", result["output"])
         self.assertEqual(result["assessment"]["status"], "passed", result["assessment"])
 
     def test_blockly_python_runs_unchanged(self):
