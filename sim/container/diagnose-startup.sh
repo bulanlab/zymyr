@@ -10,7 +10,9 @@ probe() {
 probe gz topic -e -t /world/zymyr_cage/stats
 probe gz topic -e -t /world/zymyr_cage/model/x500_flow_0/link/base_link/sensor/imu_sensor/imu
 probe gz topic -e -t /model/x500_flow_0/pose
-probe gz topic -e -t /model/x500_flow_0/command/motor_speed
+probe gz topic -l
+probe gz topic -i -t /x500_flow_0/command/motor_speed
+probe gz topic -e -t /x500_flow_0/command/motor_speed
 probe gz topic -e -t /world/zymyr_cage/pose/info
 px4_bin=/opt/px4/build/px4_sitl_default/bin
 system_exec=/opt/zymyr/sim/container/system-exec.sh

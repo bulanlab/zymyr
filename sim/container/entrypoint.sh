@@ -36,7 +36,12 @@ if ! LD_BIND_NOW=1 /opt/zymyr/sim/container/system-exec.sh \
     exit 1
 fi
 pids=()
+motor_observer_pid=
 cleanup() {
+    if [[ -n "$motor_observer_pid" ]]; then
+        kill -TERM "$motor_observer_pid" 2>/dev/null || true
+        wait "$motor_observer_pid" 2>/dev/null || true
+    fi
     trap - EXIT INT TERM
     if ((${#pids[@]})); then
         kill -TERM "${pids[@]}" 2>/dev/null || true
@@ -108,6 +113,11 @@ start led ros2 run zymyr_bridge led
 start supervisor python3 -m zymyr.server --backend px4 --log /opt/zymyr/logs/events.json
 # Required ground link for unattended SITL; faults stop its heartbeat and the run.
 start ground_station /opt/px4-build-env/bin/python /opt/zymyr/sim/container/ground_station.py
+# Capture the exact PX4 ESC transport channel throughout the flight attempt.
+# This observer is diagnostic only and cannot authorize flight or block cleanup.
+timeout --signal=TERM --kill-after=1 150 gz topic -e -t /x500_flow_0/command/motor_speed \
+    > /opt/zymyr/logs/motor-commands.log 2>&1 &
+motor_observer_pid=$!
 python3 /opt/zymyr/sim/checks/ready.py "$@" &
 command_pid=$!
 pids+=("$command_pid")
