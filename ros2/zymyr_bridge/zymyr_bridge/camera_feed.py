@@ -1,17 +1,23 @@
 """Downward camera frames for the browser video view (viewing only).
 
-Subscribes to the same /zymyr/down/image topic as vision_node, downsamples,
-JPEG-encodes at a bounded rate and keeps only the latest frame in memory.
-Control and localisation never read these frames. ROS imports are deferred
-so the encoder can be unit-tested without ROS 2.
+Runs as its OWN process (``ros2 run zymyr_bridge camera`` or
+``python3 -m zymyr_bridge.camera_feed``), never inside the flight-control
+process: image messages are large and their deserialisation would compete for
+the interpreter with the supervisor and PX4 backend. It subscribes to the same
+/zymyr/down/image topic as vision_node, downsamples, JPEG-encodes at a bounded
+rate and atomically replaces one file in a RAM directory. zymyr-server reads it
+with ``--video-dir``. Control and localisation never read these frames.
+ROS imports are deferred so the encoder can be unit-tested without ROS 2.
 """
-import threading
+import argparse
+import os
 import time
 import cv2
 import numpy as np
-from zymyr.video import FrameBuffer
+from zymyr.video import write_frame_file
 
 ENCODINGS = {"rgb8": 3, "bgr8": 3, "mono8": 1}
+DEFAULT_DIR = "/dev/shm/zymyr-video"
 
 
 def encode_image(msg, max_width=640, quality=70):
@@ -37,42 +43,77 @@ def encode_image(msg, max_width=640, quality=70):
     return jpeg.tobytes(), frame.shape[1], frame.shape[0]
 
 
-class CameraFeed:
-    def __init__(self, topic="/zymyr/down/image", max_fps=10.0, max_width=640):
-        import rclpy
-        from rclpy.executors import SingleThreadedExecutor
-        from rclpy.qos import qos_profile_sensor_data
-        from sensor_msgs.msg import Image
-        if not rclpy.ok():
-            rclpy.init()
-        self.buffer = FrameBuffer()
+class FrameWriter:
+    """Rate-limited encoder/writer, independent of ROS for testing."""
+
+    def __init__(self, directory, max_fps=10.0, max_width=640, clock=time.monotonic):
+        os.makedirs(directory, mode=0o755, exist_ok=True)
+        self.directory = directory
         self.period = 1.0 / max_fps
         self.max_width = max_width
-        self.last = 0.0
-        self.node = rclpy.create_node("zymyr_camera_feed")
-        self.node.create_subscription(Image, topic, self.image, qos_profile_sensor_data)
-        self.executor = SingleThreadedExecutor()
-        self.executor.add_node(self.node)
-        self.thread = threading.Thread(target=self.executor.spin, daemon=True)
-        self.thread.start()
+        self.clock = clock
+        self.last = -float("inf")
+        self.seq = 0
 
-    def image(self, msg):
-        now = time.monotonic()
+    def offer(self, msg, age_of):
+        """Encode and write msg unless rate-limited. age_of(msg) -> seconds or None."""
+        now = self.clock()
         if now - self.last < self.period:
-            return
+            return False
         self.last = now
         encoded = encode_image(msg, self.max_width)
         if encoded is None:
-            return
-        stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
-        # Same clock comparison as vision_node, taken after encoding so the
-        # reported age includes it; implausible values become "unknown".
-        age = (self.node.get_clock().now().nanoseconds - stamp) / 1e9 if stamp else None
+            return False
         data, width, height = encoded
-        self.buffer.publish(data, "image/jpeg", width, height, "ros:/zymyr/down/image", age)
+        self.seq += 1
+        # Age measured after encoding so it includes the encoding time.
+        write_frame_file(self.directory, data, "image/jpeg", width, height, "ros:/zymyr/down/image",
+                         self.seq, age_of(msg), self.clock)
+        return True
 
-    def latest(self):
-        return self.buffer.latest()
 
-    def stats(self):
-        return self.buffer.stats()
+class CameraFeed:
+    def __init__(self, directory=DEFAULT_DIR, topic="/zymyr/down/image", max_fps=10.0, max_width=640):
+        import rclpy
+        from rclpy.qos import qos_profile_sensor_data
+        from sensor_msgs.msg import Image
+        self.rclpy = rclpy
+        if not rclpy.ok():
+            rclpy.init()
+        self.writer = FrameWriter(directory, max_fps, max_width)
+        self.node = rclpy.create_node("zymyr_camera_feed")
+        self.node.create_subscription(Image, topic, self.image, qos_profile_sensor_data)
+
+    def age(self, msg):
+        stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        # Same clock comparison as vision_node; implausible values become "unknown".
+        age = (self.node.get_clock().now().nanoseconds - stamp) / 1e9 if stamp else None
+        return age if age is not None and -0.05 <= age <= 10 else None
+
+    def image(self, msg):
+        self.writer.offer(msg, self.age)
+
+    def spin(self):
+        self.rclpy.spin(self.node)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Write the latest downward camera frame for zymyr-server --video-dir")
+    parser.add_argument("--dir", default=os.environ.get("ZYMYR_VIDEO_DIR", DEFAULT_DIR))
+    parser.add_argument("--topic", default="/zymyr/down/image")
+    parser.add_argument("--fps", type=float, default=10.0)
+    parser.add_argument("--width", type=int, default=640)
+    args = parser.parse_args(argv)
+    if not (0.5 <= args.fps <= 30 and 64 <= args.width <= 1920):
+        parser.error("fps must be 0.5-30 and width 64-1920")
+    feed = CameraFeed(args.dir, args.topic, args.fps, args.width)
+    try:
+        feed.spin()
+    finally:
+        feed.node.destroy_node()
+        if feed.rclpy.ok():
+            feed.rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

@@ -220,6 +220,8 @@ def main():
     parser.add_argument("--no-student-python", action="store_true",
                         help="Disable sandboxed execution of student Python programs")
     parser.add_argument("--no-video", action="store_true", help="Disable the browser camera view")
+    parser.add_argument("--video-dir", default=os.environ.get("ZYMYR_VIDEO_DIR"),
+                        help="Directory written by the separate camera process (zymyr_bridge camera)")
     parser.add_argument("--sandbox-user", default=os.environ.get("ZYMYR_SANDBOX_USER"),
                         help="Run student programs as this unprivileged account (service must start as root)")
     args = parser.parse_args()
@@ -238,12 +240,11 @@ def main():
             raise SystemExit("PX4 backend currently requires ZYMYR_SITL=1; hardware acceptance pending")
         from zymyr_bridge.backend import PX4Backend
         backend = PX4Backend()
-        if not args.no_video:
-            try:
-                from zymyr_bridge.camera_feed import CameraFeed
-                video = CameraFeed()
-            except Exception as exc:  # Video is optional; never substitute a fake source.
-                print("VIDEO UNAVAILABLE: %s" % exc, flush=True)
+        if args.video_dir and not args.no_video:
+            # Frames are decoded in the separate camera process, never here.
+            from .video import FileFrameSource
+            video = FileFrameSource(args.video_dir)
+            print("VIDEO: reading %s" % args.video_dir, flush=True)
     supervisor = Supervisor(backend)
     from .teacher import TeacherControl
     password = os.environ.pop("ZYMYR_TEACHER_PASSWORD", None)

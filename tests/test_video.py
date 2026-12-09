@@ -11,7 +11,12 @@ import urllib.error
 import urllib.request
 import pytest
 from zymyr.testing import TestBackend
-from zymyr.video import STALE_AFTER, FrameBuffer, TestCamera, bmp_gray
+import math
+import os
+import shutil
+import tempfile
+from zymyr.video import (STALE_AFTER, FileFrameSource, FrameBuffer, TestCamera, bmp_gray,
+                         read_frame_file, write_frame_file)
 from tests.test_sandbox import ServerHarness
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +56,53 @@ class FrameBufferTests(unittest.TestCase):
         for bad in (float("nan"), -5.0, 3600.0, "0.1"):
             frame = buffer.publish(b"x", "image/jpeg", 1, 1, "unit", capture_age=bad)
             self.assertIsNone(frame.capture_age, bad)
+
+
+class FrameFileTests(unittest.TestCase):
+    """Cross-process hand-over from the camera process to zymyr-server."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory, True)
+        self.clock = Clock()
+
+    def test_round_trip_age_and_fps(self):
+        source = FileFrameSource(self.directory, self.clock)
+        self.assertIsNone(source.latest())
+        for seq in range(1, 4):
+            write_frame_file(self.directory, b"\xff\xd8jpeg%d" % seq, "image/jpeg", 64, 48, "unit", seq, 0.04, self.clock)
+            self.assertEqual(source.latest()[0].seq, seq)
+            self.clock.now += 0.1
+        frame, age = source.latest()
+        self.assertEqual((frame.data, frame.width, frame.height, frame.source), (b"\xff\xd8jpeg3", 64, 48, "unit"))
+        self.assertAlmostEqual(age, 0.14)
+        stats = source.stats()
+        self.assertAlmostEqual(stats["fps"], 10.0, places=1)
+        self.assertTrue(stats["available"])
+        self.clock.now += STALE_AFTER
+        self.assertFalse(source.stats()["available"])
+        self.assertEqual(os.listdir(self.directory), ["latest.frame"])  # no temporary left
+
+    def test_malformed_files_and_future_clock(self):
+        source = FileFrameSource(self.directory, self.clock)
+        path = os.path.join(self.directory, "latest.frame")
+        for blob in (b"", b"garbage", b"ZYMYRFR1\xff\xff\xff\xff", b"ZYMYRFR1\x02\x00\x00\x00[]x"):
+            with open(path, "wb") as stream:
+                stream.write(blob)
+            os.utime(path, ns=(len(blob), len(blob)))
+            self.assertIsNone(source.latest(), blob)
+        self.assertGreaterEqual(source.stats()["rejected"], 3)
+        write_frame_file(self.directory, b"x", "text/html", 1, 1, "unit", 1, None, self.clock)
+        self.assertIsNone(source.latest())  # only image types are served
+        write_frame_file(self.directory, b"x", "image/jpeg", 1, 1, "unit", 2, None, lambda: self.clock.now + 50)
+        frame, age = source.latest()
+        self.assertTrue(math.isinf(age))  # writer clock ahead: never treated as fresh
+        self.assertIsNone(source.stats()["age"])
+        self.assertIsNone(read_frame_file(os.path.join(self.directory, "missing")))
+
+    def test_rejects_oversized_frames(self):
+        with self.assertRaises(ValueError):
+            write_frame_file(self.directory, b"", "image/jpeg", 1, 1, "unit", 1)
 
 
 class SyntheticCameraTests(unittest.TestCase):
@@ -99,6 +151,19 @@ class VideoHttpTests(unittest.TestCase):
                 return response.status, dict(response.headers), response.read()
         except urllib.error.HTTPError as error:
             return error.code, dict(error.headers), error.read()
+
+    def test_file_source_served_over_http(self):
+        directory = tempfile.mkdtemp()
+        self.h.server.video.camera = FileFrameSource(directory)
+        status, _, body = self.get(self.h.token)
+        self.assertEqual((status, json.loads(body)["code"]), (503, "VIDEO_UNAVAILABLE"))
+        write_frame_file(directory, b"\xff\xd8\xff", "image/jpeg", 2, 2, "ros:/zymyr/down/image", 7, 0.02)
+        status, headers, body = self.get(self.h.token)
+        self.assertEqual((status, body, headers["X-Zymyr-Frame-Seq"]), (200, b"\xff\xd8\xff", "7"))
+        self.assertEqual(headers["X-Zymyr-Capture-Age-Known"], "1")
+        self.assertGreaterEqual(float(headers["X-Zymyr-Frame-Age-Ms"]), 20)
+        os.unlink(os.path.join(directory, "latest.frame"))
+        os.rmdir(directory)
 
     def test_frame_requires_master_credential(self):
         status, _, body = self.get("wrong")
@@ -159,8 +224,9 @@ class RosEncoderTests(unittest.TestCase):
         self.np = np
         sys.path.insert(0, str(ROOT / "ros2/zymyr_bridge"))
         self.addCleanup(sys.path.remove, str(ROOT / "ros2/zymyr_bridge"))
-        from zymyr_bridge.camera_feed import encode_image
+        from zymyr_bridge.camera_feed import FrameWriter, encode_image
         self.encode = encode_image
+        self.writer_class = FrameWriter
 
     def message(self, encoding, width, height, channels, step=None, value=None):
         step = step or width * channels
@@ -190,3 +256,27 @@ class RosEncoderTests(unittest.TestCase):
         bad = self.message("bgr8", 4, 4, 3)
         bad.data = bad.data[:10]
         self.assertIsNone(self.encode(bad))
+
+    def test_writer_is_rate_limited_and_readable_by_server(self):
+        directory = tempfile.mkdtemp()
+        clock = Clock()
+        writer = self.writer_class(directory, max_fps=10, clock=clock)
+        msg = self.message("mono8", 8, 8, 1)
+        self.assertTrue(writer.offer(msg, lambda m: 0.03))
+        self.assertFalse(writer.offer(msg, lambda m: 0.03))  # within 100 ms
+        clock.now += 0.11
+        self.assertTrue(writer.offer(msg, lambda m: None))
+        frame, age = FileFrameSource(directory, clock).latest()
+        self.assertEqual((frame.seq, frame.mime, frame.capture_age), (2, "image/jpeg", None))
+        self.assertFalse(writer.offer(self.message("16UC1", 4, 4, 2), lambda m: 0))
+        os.unlink(os.path.join(directory, "latest.frame"))
+        os.rmdir(directory)
+
+
+class ProcessSeparationTests(unittest.TestCase):
+    def test_flight_process_never_decodes_camera_images(self):
+        """Image deserialisation must stay out of the supervisor/PX4 process."""
+        server = (ROOT / "sdk/python/zymyr/server.py").read_text()
+        self.assertNotIn("camera_feed", server)
+        self.assertNotIn("rclpy", server)
+        self.assertIn("FileFrameSource", server)

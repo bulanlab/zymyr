@@ -2,7 +2,10 @@
 
 Video is a viewing aid only. Flight control and lesson assessment never use
 these frames; ArUco localisation runs separately in zymyr_bridge.vision_node.
-Frames are kept in memory only (latest frame), never written to disk.
+With PX4, frames come from a separate camera process (zymyr_bridge.camera_feed)
+through one atomically replaced file in a RAM directory such as /dev/shm, so
+image decoding never runs inside the flight-control process. Only the latest
+frame exists; nothing is recorded.
 """
 from collections import deque
 from dataclasses import dataclass
@@ -77,6 +80,127 @@ class FrameBuffer:
                     width=frame.width, height=frame.height, bytes=len(frame.data), fps=round(fps, 2),
                     age=round(age, 4), capture_age_known=frame.capture_age is not None,
                     rejected=rejected, stale_after=STALE_AFTER)
+
+
+FRAME_FILE = "latest.frame"
+_MAGIC = b"ZYMYRFR1"
+
+
+def write_frame_file(directory, data, mime, width, height, source, seq, capture_age=None, clock=time.monotonic):
+    """Atomically replace <directory>/latest.frame (header JSON + image bytes).
+
+    Used by the separate camera process so that image handling never runs in
+    the flight-control process. time.monotonic is system-wide on Linux, so the
+    reader can compute the age of the frame across processes.
+    """
+    import json
+    import os
+    if not 0 < len(data) <= MAX_FRAME_BYTES:
+        raise ValueError("frame size")
+    header = json.dumps(dict(mime=mime, width=int(width), height=int(height), source=source, seq=int(seq),
+                             written=clock(), capture_age=capture_age), allow_nan=False).encode()
+    path = os.path.join(directory, FRAME_FILE)
+    temporary = path + ".tmp"
+    with open(temporary, "wb") as stream:
+        stream.write(_MAGIC + struct.pack("<I", len(header)) + header + bytes(data))
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, path)
+
+
+def read_frame_file(path):
+    """Return (header dict, image bytes) or None for a missing or malformed file."""
+    import json
+    try:
+        with open(path, "rb") as stream:
+            blob = stream.read(MAX_FRAME_BYTES + 4096)
+    except OSError:
+        return None
+    if len(blob) < 12 or blob[:8] != _MAGIC:
+        return None
+    size = struct.unpack("<I", blob[8:12])[0]
+    if size > 4096 or len(blob) <= 12 + size:
+        return None
+    try:
+        header = json.loads(blob[12:12 + size])
+    except ValueError:
+        return None
+    if not isinstance(header, dict):
+        return None
+    return header, blob[12 + size:]
+
+
+class FileFrameSource:
+    """Server-side reader of frames written by a separate camera process."""
+
+    def __init__(self, directory, clock=time.monotonic):
+        import os
+        self.path = os.path.join(directory, FRAME_FILE)
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.signature = None
+        self.frame = None
+        self.written = None
+        self.times = deque(maxlen=30)
+        self.rejected = 0
+
+    def _refresh(self):
+        import os
+        try:
+            info = os.stat(self.path)
+        except OSError:
+            return
+        signature = (info.st_mtime_ns, info.st_size, info.st_ino)
+        if signature == self.signature:
+            return
+        self.signature = signature
+        parsed = read_frame_file(self.path)
+        if parsed is None:
+            self.rejected += 1
+            return
+        header, data = parsed
+        try:
+            written = float(header["written"])
+            capture_age = header.get("capture_age")
+            if capture_age is not None and not (isinstance(capture_age, (int, float)) and math.isfinite(capture_age)
+                                                and -0.05 <= capture_age <= 10):
+                capture_age = None
+            frame = Frame(data, str(header["mime"]), int(header["seq"]), int(header["width"]), int(header["height"]),
+                          str(header["source"]), written, None if capture_age is None else max(0.0, float(capture_age)))
+        except (KeyError, TypeError, ValueError):
+            self.rejected += 1
+            return
+        if not math.isfinite(written) or frame.mime not in ("image/jpeg", "image/bmp", "image/png"):
+            self.rejected += 1
+            return
+        if self.frame is None or frame.seq != self.frame.seq:
+            self.times.append(written)
+        self.frame = frame
+
+    def latest(self):
+        with self.lock:
+            self._refresh()
+            frame = self.frame
+            if frame is None:
+                return None
+            # A writer clock in the future (other boot, wrong clock) counts as unknown age, not fresh.
+            since = self.clock() - frame.received
+            if since < -0.05:
+                return frame, math.inf
+            return frame, max(0.0, since) + (frame.capture_age or 0.0)
+
+    def stats(self):
+        item = self.latest()
+        with self.lock:
+            times = list(self.times)
+            rejected = self.rejected
+        fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0.0
+        if item is None:
+            return dict(available=False, fps=0.0, rejected=rejected, stale_after=STALE_AFTER)
+        frame, age = item
+        return dict(available=age <= STALE_AFTER, source=frame.source, seq=frame.seq, mime=frame.mime,
+                    width=frame.width, height=frame.height, bytes=len(frame.data), fps=round(fps, 2),
+                    age=round(age, 4) if math.isfinite(age) else None,
+                    capture_age_known=frame.capture_age is not None, rejected=rejected, stale_after=STALE_AFTER)
 
 
 def bmp_gray(width, height, pixels):
