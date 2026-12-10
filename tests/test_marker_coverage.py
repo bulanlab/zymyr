@@ -60,6 +60,16 @@ def test_takeoff_and_landing_points_stay_covered_while_climbing():
             assert whole_markers_visible(x, y, height), (x, y, height)
 
 
+GROUND_CAMERA_HEIGHT = 0.227 - CAMERA_BELOW_BODY  # body rests 0.227 m above the floor
+
+
+@pytest.mark.parametrize("spot", [(0, 0), (.6, .6), (.6, -.6), (-.6, .6), (-.6, -.6)])
+def test_landing_spots_keep_a_marker_in_view_from_the_ground(spot):
+    """Readiness before the next takeoff needs a camera fix while still on the ground."""
+    for dx, dy in [(0, 0), (.02, 0), (0, .02), (-.02, -.02)]:
+        assert whole_markers_visible(spot[0] + dx, spot[1] + dy, GROUND_CAMERA_HEIGHT), (spot, dx, dy)
+
+
 def test_markers_unique_in_dictionary_and_not_overlapping():
     ids = [m["id"] for m in MAP]
     assert len(ids) == len(set(ids))
