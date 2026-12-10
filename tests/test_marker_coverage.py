@@ -60,6 +60,16 @@ def test_takeoff_and_landing_points_stay_covered_while_climbing():
             assert whole_markers_visible(x, y, height), (x, y, height)
 
 
+@pytest.mark.parametrize("corner", [(.6, .6), (-.6, .6), (-.6, -.6), (.6, -.6)])
+def test_climb_from_a_drifted_corner_keeps_several_markers_in_view(corner):
+    """Run f0af720+: a takeoff 4-5 cm off a corner lost every tag mid-climb with only the
+    single small corner tag to start from. Corner clusters keep a multi-tag fix."""
+    for dx, dy in [(0, 0), (.05, 0), (-.05, 0), (0, .05), (0, -.05), (-.035, .035), (.035, -.035)]:
+        x, y = corner[0] + dx, corner[1] + dy
+        for camera in (0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7):
+            assert len(whole_markers_visible(x, y, camera)) >= 2, (corner, dx, dy, camera)
+
+
 GROUND_CAMERA_HEIGHT = 0.227 - CAMERA_BELOW_BODY  # body rests 0.227 m above the floor
 
 
