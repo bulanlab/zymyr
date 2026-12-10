@@ -81,3 +81,11 @@ def test_sitl_entrypoint_uses_derived_value_only_in_simulation():
     # Flight limits stay as they were.
     assert "PX4_PARAM_MPC_XY_VEL_MAX=0.5 PX4_PARAM_MPC_Z_VEL_MAX_UP=0.5 PX4_PARAM_MPC_Z_VEL_MAX_DN=0.4" in entrypoint
     assert "sitl_hover_thrust.py" in (ROOT / "sim/Dockerfile").read_text()
+
+
+def test_body_offset_follows_merged_model_pose(models):
+    root, airframe, world = models
+    # Upstream x500_base places its links 0.24 m above the model origin.
+    text = (root / "x500_base" / "model.sdf").read_text()
+    (root / "x500_base" / "model.sdf").write_text(text.replace("<model name='x500_base'>", "<model name='x500_base'><pose>0 0 .24 0 0 0</pose>"))
+    assert compute(root, "x500_flow", airframe, world)["body_above_model_origin_m"] == pytest.approx(.24)

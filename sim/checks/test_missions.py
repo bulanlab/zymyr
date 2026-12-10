@@ -21,7 +21,16 @@ from rclpy.qos import qos_profile_sensor_data
 from zymyr import Drone
 from zymyr_bridge.backend import topic
 from sim.checks.ready import wait_ready
-from sim.checks.evidence import validate_truth, validate_gnss
+from sim.checks.evidence import body_heights, validate_truth, validate_gnss
+from zymyr.core import Limits
+
+TAKEOFF_Z = .8
+# Written at image build from the vehicle model files (tools/sitl_hover_thrust.py).
+GEOMETRY = Path("/opt/zymyr/build-manifest/sitl-hover-thrust.json")
+
+
+def body_offset():
+    return float(json.loads(GEOMETRY.read_text())["body_above_model_origin_m"])
 
 
 @pytest.fixture(scope="module")
@@ -105,14 +114,18 @@ def test_mission(name,monitor,lesson=None):
         for label,data in (("truth",flight),("vision",flight_vision),("gnss",flight_gps)):
             (evidence_dir/(label+".json")).write_text(json.dumps(data))
         (evidence_dir/"window.json").write_text(json.dumps(dict(started=started,ended=ended,ground_z=ground_z)))
-    validate_truth(flight,started,ended,ground_z)
+    offset=body_offset()
+    tolerance=Limits().tolerance
+    validate_truth(flight,started,ended,ground_z,body_offset=offset,target_z=TAKEOFF_Z,tolerance=tolerance)
     validate_gnss(flight_gps,started,ended)
     if name in ("marker_route","find_marker"):
         assert flight_vision,"No camera-derived map pose received during this mission"
     if name=="square":
         remaining=flight
         for x,y in [(0.6,0),(0.6,0.6),(0,0.6),(0,0)]:
-            indices=[i for i,p in enumerate(remaining) if math.hypot(p[1]-x,p[2]-y)<.2 and p[3]>.5]
+            heights=body_heights(remaining,offset)
+            indices=[i for i,p in enumerate(remaining)
+                     if math.hypot(p[1]-x,p[2]-y)<.2 and heights[i]>=TAKEOFF_Z-tolerance]
             assert indices,"Square corner was not reached in order"
             remaining=remaining[indices[0]+1:]
     if name=="find_marker":

@@ -74,6 +74,34 @@ def motors(models_root, name, seen=None):
     return len(found), found[0], found
 
 
+def body_offset(models_root, name, seen=None):
+    """Height of base_link above the model origin that Gazebo pose observers report.
+
+    Merged includes place the included model's own <pose> between the outer
+    model origin and its links; base_link has no pose of its own in x500_base.
+    """
+    seen = set() if seen is None else seen
+    seen = seen | {name}
+    model = _parse(Path(models_root) / name / "model.sdf").find("model")
+    link = model.find("link[@name='base_link']")
+    if link is not None:
+        own = model.findtext("pose")
+        link_pose = link.findtext("pose")
+        z = float(own.split()[2]) if own and own.strip() else 0.0
+        if link_pose and link_pose.strip() and link.find("pose").get("relative_to") in (None, "__model__"):
+            z += float(link_pose.split()[2])
+        return z
+    for include in model.findall("include"):
+        uri = (include.findtext("uri") or "").strip().removeprefix("model://")
+        if uri in seen:
+            continue
+        found = body_offset(models_root, uri, seen)
+        if found is not None:
+            pose = include.findtext("pose")
+            return found + (float(pose.split()[2]) if pose and pose.strip() else 0.0)
+    return None
+
+
 def esc_range(airframe):
     """SIM_GZ_EC_MIN1/MAX1 from the PX4 airframe script."""
     text = Path(airframe).read_text()
@@ -112,7 +140,10 @@ def compute(models_root, model, airframe, world=None):
     esc_min, esc_max = esc_range(airframe)
     g = gravity(world)
     command, omega = hover_command(mass, constant, count, esc_min, esc_max, g)
-    return dict(model=model, mass_kg=round(mass, 6), gravity=g, motors=count, motor_constant=constant,
+    offset = body_offset(models_root, model)
+    if offset is None or not 0 <= offset <= 1:
+        raise ValueError("Cannot determine base_link height above the model origin")
+    return dict(model=model, mass_kg=round(mass, 6), body_above_model_origin_m=round(offset, 4), gravity=g, motors=count, motor_constant=constant,
                 esc_min=esc_min, esc_max=esc_max, hover_rad_s=round(omega, 2),
                 mpc_thr_hover=round(command, 3), scope="SITL model calibration only")
 
