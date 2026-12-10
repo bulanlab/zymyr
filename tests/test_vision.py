@@ -42,28 +42,37 @@ class VisionTests(unittest.TestCase):
 
     def test_launch_tag_visible_from_ground_and_takeoff_height(self):
         # Pinned x500 base rests at ~0.227 m; camera is 0.10 m below it.
-        # Tag surface is ~0.008 m. Use the actual configured tag and camera FOV.
+        # Tag surface is ~0.008 m. Use the actual configured launch cluster and camera FOV:
+        # the small tag 0 alone from the ground, tag 0 with its 0.1 m neighbours in flight.
         import json
         from pathlib import Path
-        marker = json.loads((Path(__file__).resolve().parents[1]/"config/markers.json").read_text())["markers"][0]
-        detector = MapDetector([marker])
+        markers = json.loads((Path(__file__).resolve().parents[1]/"config/markers.json").read_text())["markers"]
+        marker = next(m for m in markers if m["id"] == 0)
+        cluster = [m for m in markers if math.hypot(m["x"], m["y"]) <= .11]
+        self.assertEqual(sorted(m["id"] for m in cluster), [0, 45, 46, 47, 48])
         focal = 320 / math.tan(1.6 / 2)
         matrix = np.array([[focal,0.,320.],[0.,focal,240.],[0.,0.,1.]])
-        source = generate_marker(detector.dictionary, marker["id"], 240)
         rotation = R_BODY_CAMERA.T
         rvec, _ = cv2.Rodrigues(rotation)
-        for height in (.12, .3, .8, 1.4):
-            camera = np.array([0.,0.,height])
-            pixels, _ = cv2.projectPoints(marker_corners(marker), rvec,
-                                         -rotation @ camera, matrix, np.zeros(5))
-            pixels = pixels.reshape(4,2).astype(np.float32)
-            self.assertTrue(np.all(pixels > [10,10]) and np.all(pixels < [630,470]))
-            transform = cv2.getPerspectiveTransform(np.float32([[0,0],[239,0],[239,239],[0,239]]), pixels)
-            frame = cv2.warpPerspective(source, transform, (640,480),
-                                        flags=cv2.INTER_NEAREST, borderValue=255)
-            pose = detector.process(frame, matrix, np.zeros(5))
+
+        def render(tags, height):
+            frame = np.full((480,640), 255, np.uint8)
+            detector = MapDetector(tags)
+            for tag in tags:
+                source = generate_marker(detector.dictionary, tag["id"], 240)
+                pixels, _ = cv2.projectPoints(marker_corners(tag), rvec,
+                                             -rotation @ np.array([0.,0.,height]), matrix, np.zeros(5))
+                pixels = pixels.reshape(4,2).astype(np.float32)
+                self.assertTrue(np.all(pixels > [10,10]) and np.all(pixels < [630,470]), (tag["id"], height))
+                transform = cv2.getPerspectiveTransform(np.float32([[0,0],[239,0],[239,239],[0,239]]), pixels)
+                frame = np.minimum(frame, cv2.warpPerspective(source, transform, (640,480),
+                                                              flags=cv2.INTER_NEAREST, borderValue=255))
+            return detector.process(frame, matrix, np.zeros(5))
+
+        for height, tags in ((.12, [marker]), (.3, cluster), (.8, cluster), (1.4, cluster)):
+            pose = render(tags, height)
             self.assertIsNotNone(pose, height)
-            self.assertEqual(pose["ids"], [0])
+            self.assertEqual(sorted(pose["ids"]), sorted(m["id"] for m in tags))
             self.assertAlmostEqual(pose["position"][2], height+.10, delta=.07)
         # Former 0.30 m tag is clipped by the vertical FOV while grounded.
         old = dict(marker, size=.30)

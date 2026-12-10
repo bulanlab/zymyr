@@ -60,7 +60,7 @@ def test_takeoff_and_landing_points_stay_covered_while_climbing():
             assert whole_markers_visible(x, y, height), (x, y, height)
 
 
-@pytest.mark.parametrize("corner", [(.6, .6), (-.6, .6), (-.6, -.6), (.6, -.6)])
+@pytest.mark.parametrize("corner", [(0, 0), (.6, .6), (-.6, .6), (-.6, -.6), (.6, -.6)])
 def test_climb_from_a_drifted_corner_keeps_several_markers_in_view(corner):
     """Run f0af720+: a takeoff 4-5 cm off a corner lost every tag mid-climb with only the
     single small corner tag to start from. Corner clusters keep a multi-tag fix."""
@@ -76,9 +76,9 @@ GROUND_CAMERA_HEIGHT = 0.227 - CAMERA_BELOW_BODY  # body rests 0.227 m above the
 @pytest.mark.parametrize("spot", [(0, 0), (.6, .6), (.6, -.6), (-.6, .6), (-.6, -.6)])
 def test_landing_spots_keep_a_marker_in_view_from_the_ground(spot):
     """Readiness before the next takeoff needs a camera fix while still on the ground."""
-    # Corner tags are small: a real SITL landing at (0.6, 0.6) drifted ~4.5 cm (run 4ee67fd).
-    # The 0.12 m launch tag keeps its lesson size, so the origin tolerance stays ~2.5 cm.
-    drift = .05 if spot != (0, 0) else .025
+    # Real SITL landings drift ~5 cm from the commanded point at corners (run 4ee67fd) and
+    # at the origin (run 19f7453), so every landing spot is a cluster of small tags.
+    drift = .05
     for dx, dy in [(0, 0), (drift, 0), (0, drift), (-drift, -drift), (drift * .7, -drift * .7)]:
         assert whole_markers_visible(spot[0] + dx, spot[1] + dy, GROUND_CAMERA_HEIGHT), (spot, dx, dy)
 
@@ -95,6 +95,6 @@ def test_markers_unique_in_dictionary_and_not_overlapping():
 
 def test_lesson_semantics_unchanged():
     by_id = {m["id"]: m for m in MAP}
-    assert (by_id[0]["x"], by_id[0]["y"], by_id[0]["size"]) == (0, 0, .12)
+    assert (by_id[0]["x"], by_id[0]["y"]) == (0, 0)
     assert (by_id[1]["x"], by_id[1]["y"]) == (.6, .6)
     assert 49 not in by_id

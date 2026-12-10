@@ -198,3 +198,22 @@ Projected-pixel tests using the configured tag and camera intrinsics detect tag 
 Run 48245126588 on cf6df1c built the image and passed unit/docs, Blockly, and Pi payload checks. The first real-SITL case still failed: after the stricter preflight acquired external-vision fusion with stable counters, PX4 armed and later reported takeoff, but the independent Gazebo model pose stayed at z=-0.0130001846 for all 552 mission samples. The command timed out after 45.007 wall seconds; there was no accepted flight. Artifact 16255379293 SHA256: 041891020cea653e783fba6cf302b6dbf1ca3138ce5b2335b9d2d644830288b6. PX4 ULog shows an offboard z target of -0.8 m, local position descending in NED to about -0.5 m, and motor outputs rising to about 0.71. Gazebo logs show four motor plugins listening on x500_flow_0/command/motor_speed. These facts do not establish that the physical model moved; PX4's internal height and external Gazebo model pose disagree.
 
 The next diagnostic adds bounded Gazebo motor-command and world-pose snapshots on failure. Do not substitute PX4 internal position for independent motion or relax the 45-second command deadline. Determine whether motor commands reach Gazebo, whether the base link moves while model pose remains static, and whether the vehicle has an unintended physical constraint.
+
+## Доведение SITL, 10 декабря 2026 (ветка claude/sitl-completion)
+
+Продолжение работы Codex из PR #1 (`47b9b5b`) в отдельной ветке; ветка Codex не менялась. Причины сбоев, изменения и что не переносится на аппарат: `docs/SITL_COMPLETION.ru.md`. Ограничения supervisor (45 с на команду, допуск 0,12 м, lease 2 с, геозона, скорости, latch при сбросе EKF, свежесть телеметрии) не менялись.
+
+Ход прогонов `sitl` в GitHub Actions (обязательно 10 случаев):
+
+| Коммит | Итог |
+| --- | --- |
+| `98e70a1` | Первый реальный отрыв модели Gazebo после расчёта тяги висения; затем потеря EV и сброс EKF |
+| `457b12f` | Впервые пройден `takeoff_land` |
+| `8bd1466`, `474bd42` | Пройдены все четыре миссии; падала потеря клиента |
+| `f0af720` | 6 из 10; `Battery unhealthy` после arming: `battery_simulator` перестал запускаться |
+| `70ad889` | Резервное пробуждение `battery_simulator` сработало (в журнале PX4 есть предупреждение); 7 из 10, урок 1 не прошёл по рубрике посадки |
+| `a67dae8` | 9 из 10; урок 2 не прошёл по рубрике взлёта |
+| `997c40b` | Сбор тестов сломан моей правкой (параметризация `test_mission`), исправлено в `850930d` |
+| `850930d` | 6 из 10; взлёт из угла после `find_marker`: на подъёме пропали все метки, `POSITION_INVALID` |
+| `a8e2ac9` (кластеры углов) | 9 из 10; урок 3 не прошёл: запись попытки отбрасывала наблюдения меток старше 0,1 с |
+| `479ed8c` | 4 прошли; взлёт из угла в тесте потери клиента не уложился в 45 с (`TIMEOUT`): EKF дошёл до 0,8 м примерно за 16 с симуляции при RTF около 0,4 |
