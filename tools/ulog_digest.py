@@ -12,7 +12,8 @@ from pathlib import Path
 LOGS = Path("/opt/zymyr/logs")
 TOPICS = ["vehicle_status", "battery_status", "vehicle_visual_odometry", "estimator_status_flags",
           "vehicle_local_position", "actuator_motors", "vehicle_land_detected", "trajectory_setpoint",
-          "vehicle_local_position_setpoint", "estimator_aid_src_ev_pos", "estimator_aid_src_ev_hgt"]
+          "vehicle_local_position_setpoint", "estimator_aid_src_ev_pos", "estimator_aid_src_ev_hgt",
+          "estimator_event_flags"]
 FLAGS = ["cs_ev_pos", "cs_ev_hgt", "cs_rng_hgt", "cs_baro_hgt", "cs_opt_flow", "cs_in_air"]
 
 
@@ -106,6 +107,37 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
         out(" ".join(row))
         t = nxt
         rows += 1
+    origin = armed_at or start
+    events = series(ulog, "estimator_event_flags")
+    if events is not None:
+        names = [k for k in events if k not in ("timestamp", "timestamp_sample") and not k.endswith("_changes")]
+        shown = 0
+        for i, stamp in enumerate(events["timestamp"]):
+            if stamp < start or shown >= 40:
+                continue
+            active = [k for k in names if events[k][i]]
+            if active:
+                shown += 1
+                out(f"ekf_event {(int(stamp) - origin) / 1e6:7.2f} " + ",".join(active))
+    if flags is not None:
+        keys = [k for k in flags if k.startswith("cs_")]
+        previous = None
+        for i, stamp in enumerate(flags["timestamp"]):
+            state = {k: bool(flags[k][i]) for k in keys}
+            if previous is not None and stamp >= start:
+                changed = [("+" if state[k] else "-") + k[3:] for k in keys if state[k] != previous[k]]
+                if changed:
+                    out(f"ekf_flags {(int(stamp) - origin) / 1e6:7.2f} " + " ".join(changed))
+            previous = state
+    if local is not None:
+        last = None
+        for i, stamp in enumerate(local["timestamp"]):
+            counters = (int(local["xy_reset_counter"][i]), int(local["z_reset_counter"][i]))
+            if last is not None and counters != last and stamp >= start:
+                out(f"reset {(int(stamp) - origin) / 1e6:7.2f} xy/z {last}->{counters} "
+                    f"delta_xy=({fmt(local['delta_xy[0]'][i])},{fmt(local['delta_xy[1]'][i])}) delta_z={fmt(local['delta_z'][i])} "
+                    f"dist_bottom={fmt(local['dist_bottom'][i])} z={fmt(local['z'][i])}")
+            last = counters
     for message in ulog.logged_messages[-40:]:
         out(f"px4 {message.timestamp / 1e6:8.2f} {message.log_level_str()} {message.message}")
 
