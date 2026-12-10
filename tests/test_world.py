@@ -32,7 +32,9 @@ class WorldTests(unittest.TestCase):
             down=ET.parse(model).find('.//sensor[@name="down"]')
             self.assertEqual(down.findtext('camera/image/format'),'R8G8B8')
             self.assertEqual((down.findtext('camera/image/width'),down.findtext('camera/image/height'),
-                              down.findtext('camera/horizontal_fov'),down.findtext('update_rate')),('640','480','1.6','30'))
+                              down.findtext('camera/horizontal_fov'),down.findtext('update_rate')),('640','480','1.6','15'))
+            # 15 Hz (67 ms) stays well inside EKF2's 200 ms external-vision timeout while
+            # halving CPU-only rendering and image traffic that set the real-time factor.
             world=ET.parse(root/'out/cage.sdf')
             self.assertEqual(world.findtext("world/scene/shadows"), "false")
             self.assertEqual(world.findtext("world/light/cast_shadows"), "false")
