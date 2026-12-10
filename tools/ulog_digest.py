@@ -88,7 +88,7 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
     out(f"digest: {path.name} armed_at={fmt(armed_at / 1e6 if armed_at else None)}s "
         f"end={end / 1e6:.2f}s battery_msgs={0 if battery is None else len(battery['timestamp'])}")
     out("t_rel  arm nav | bat_n bat_age | ev_n | " + " ".join(f[3:] for f in FLAGS) +
-        " | z vz zsp | xyR zR | m0 m1 m2 m3 | land maybe gc | ev_lag_ms ev_fused ev_rej")
+        " | x y xsp ysp hdg ysp_yaw | z vz zsp | xyR zR | m0 m1 m2 m3 | land maybe gc | ev_lag_ms ev_fused ev_rej")
     t = start
     rows = 0
     while t <= end and rows < max_rows:
@@ -99,6 +99,8 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
                str(count(battery, t, nxt)), fmt(None if bat_t is None else (nxt - bat_t) / 1e6), "|",
                str(count(odom, t, nxt)), "|",
                " ".join(fmt(at(flags, f, nxt)) for f in FLAGS), "|",
+               fmt(at(local, "x", nxt)), fmt(at(local, "y", nxt)), fmt(at(setpoint, "position[0]", nxt)),
+               fmt(at(setpoint, "position[1]", nxt)), fmt(at(local, "heading", nxt)), fmt(at(setpoint, "yaw", nxt)), "|",
                fmt(at(local, "z", nxt)), fmt(at(local, "vz", nxt)), fmt(at(setpoint, "position[2]", nxt)), "|",
                fmt(at(local, "xy_reset_counter", nxt)), fmt(at(local, "z_reset_counter", nxt)), "|",
                " ".join(fmt(at(motors, f"control[{i}]", nxt)) for i in range(4)), "|",
