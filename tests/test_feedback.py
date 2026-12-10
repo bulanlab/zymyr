@@ -64,6 +64,16 @@ def test_landing_and_no_mutation():
     assert data==before
 
 
+def test_landing_is_judged_against_grounded_start_height():
+    # Real SITL evidence: the body rests 0.22 m above the marker plane before and after.
+    data=evidence([(0,0,.8)])
+    for s in (data['samples'][0],data['samples'][-1]):
+        s['xyz'][2]=.22
+    assert evaluate('01_first_takeoff',data)['status']=='passed'
+    data['samples'][-1]['xyz'][2]=.5  # "landed" flag while still well above the start
+    assert evaluate('01_first_takeoff',data)['code']=='landing'
+
+
 def test_no_takeoff_and_malformed_input():
     assert evaluate('01_first_takeoff',evidence([(0,0,.2)]))['code']=='takeoff'
     for value in (None,{},[],{'complete':True,'samples':[None,None]}):

@@ -74,7 +74,9 @@ Marker lesson uses fixture ID 1 at (0.6,0.6); callers cannot override the rubric
                     seen = True
             if not seen or math.dist(end['xyz'][:2], (.6,.6)) > .12:
                 return result('marker')
-        if not end['landed'] or end['armed'] or abs(end['xyz'][2]) > .12:
+        # Map z is measured from the marker plane: a grounded body rests ~0.22 m above it
+        # in SITL. Compare the final height with the grounded start, not with zero.
+        if not end['landed'] or end['armed'] or abs(end['xyz'][2] - start['xyz'][2]) > .12:
             return result('landing')
         return result('passed', 'passed')
     except (KeyError, TypeError, ValueError, IndexError, OverflowError):
