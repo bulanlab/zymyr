@@ -136,7 +136,11 @@ if ((status != 0)); then
         > /opt/zymyr/logs/startup-diagnostics.log 2>&1 || true
     for log in /opt/zymyr/logs/*.log; do
         echo "$log" >&2
-        tail -n 60 "$log" >&2
+        if [[ "$log" == */startup-diagnostics.log ]]; then
+            head -c 200000 "$log" >&2
+        else
+            tail -n 60 "$log" >&2
+        fi
     done
 fi
 exit "$status"

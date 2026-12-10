@@ -16,6 +16,18 @@ probe gz topic -e -t /x500_flow_0/command/motor_speed
 probe gz topic -e -t /world/zymyr_cage/pose/info
 px4_bin=/opt/px4/build/px4_sitl_default/bin
 system_exec=/opt/zymyr/sim/container/system-exec.sh
+# Battery publication first: two uORB samples one second apart show whether
+# PX4 itself still publishes (timestamp advances) or only the DDS link stalls.
+probe "$system_exec" "$px4_bin/px4-listener" battery_status -n 1
+sleep 1
+probe "$system_exec" "$px4_bin/px4-listener" battery_status -n 1
+probe "$system_exec" "$px4_bin/px4-listener" vehicle_status -n 1
+probe "$system_exec" "$px4_bin/px4-battery_simulator" status
+probe "$system_exec" "$px4_bin/px4-uxrce_dds_client" status
+for param in BAT1_SOURCE BAT1_N_CELLS BAT1_V_EMPTY BAT1_V_CHARGED SIM_BAT_ENABLE SIM_BAT_DRAIN SIM_BAT_MIN_PCT COM_ARM_BAT_MIN; do
+    probe "$system_exec" "$px4_bin/px4-param" show "$param"
+done
+probe "$system_exec" "$px4_bin/px4-uorb" top -1
 for topic in sensor_accel sensor_gyro vehicle_imu sensor_combined vehicle_attitude estimator_status_flags vehicle_local_position battery_status vehicle_status vehicle_land_detected; do
     probe "$system_exec" "$px4_bin/px4-listener" "$topic" -n 1
 done
