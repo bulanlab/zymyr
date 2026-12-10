@@ -81,7 +81,6 @@ def prepare_origin(monitor):
             pytest.fail("Independent observer did not confirm return to origin")
 
 
-@pytest.mark.parametrize("name",["takeoff_land","square","marker_route","find_marker"])
 def print_attempt_summary(attempt):
     """Compact failure evidence for CI logs: what the rubric saw, every ~0.5 s."""
     evidence=attempt.get("evidence") or {}
@@ -96,6 +95,7 @@ def print_attempt_summary(attempt):
                 s["t"], [None if v is None else round(v,3) for v in s["xyz"]], s["landed"], s["armed"], s["valid"]))
 
 
+@pytest.mark.parametrize("name",["takeoff_land","square","marker_route","find_marker"])
 def test_mission(name,monitor,lesson=None):
     prepare_origin(monitor)
     samples,visions,gps=monitor
