@@ -13,7 +13,7 @@ LOGS = Path("/opt/zymyr/logs")
 TOPICS = ["vehicle_status", "battery_status", "vehicle_visual_odometry", "estimator_status_flags",
           "vehicle_local_position", "actuator_motors", "vehicle_land_detected", "trajectory_setpoint",
           "vehicle_local_position_setpoint", "estimator_aid_src_ev_pos", "estimator_aid_src_ev_hgt",
-          "estimator_event_flags"]
+          "estimator_event_flags", "system_power", "sensor_gyro_fft", "manual_control_setpoint"]
 FLAGS = ["cs_ev_pos", "cs_ev_hgt", "cs_rng_hgt", "cs_baro_hgt", "cs_opt_flow", "cs_in_air"]
 
 
@@ -138,6 +138,15 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
                     f"delta_xy=({fmt(local['delta_xy[0]'][i])},{fmt(local['delta_xy[1]'][i])}) delta_z={fmt(local['delta_z'][i])} "
                     f"dist_bottom={fmt(local['dist_bottom'][i])} z={fmt(local['z'][i])}")
             last = counters
+    # Last publication of each hp_default work-queue product: a common stop time
+    # means the shared thread stalled rather than one module.
+    for name in ("battery_status", "system_power", "sensor_gyro_fft", "manual_control_setpoint"):
+        data = series(ulog, name)
+        if data is None or not len(data["timestamp"]):
+            out(f"hp_default {name}: not logged")
+            continue
+        last = int(data["timestamp"][-1])
+        out(f"hp_default {name}: last={(last - origin) / 1e6:7.2f}s rel_arm, gap_to_end={(end - last) / 1e6:6.2f}s")
     for message in ulog.logged_messages[-40:]:
         out(f"px4 {message.timestamp / 1e6:8.2f} {message.log_level_str()} {message.message}")
 

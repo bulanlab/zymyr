@@ -21,6 +21,25 @@ for param in BAT1_SOURCE BAT1_N_CELLS BAT1_V_EMPTY BAT1_V_CHARGED SIM_BAT_ENABLE
     probe "$system_exec" "$px4_bin/px4-param" show "$param"
 done
 probe "$system_exec" "$px4_bin/px4-uorb" top -1
+# PX4 thread states: a work-queue thread blocked in a lock shows a futex wait channel
+# and no CPU progress between the two samples.
+px4_pid=$(pgrep -f 'bin/px4 -d' | head -1)
+if [[ -n "$px4_pid" ]]; then
+    for sample in 1 2; do
+        printf '\n--- px4 threads sample %s (pid %s) ---\n' "$sample" "$px4_pid"
+        for task in /proc/"$px4_pid"/task/*; do
+            printf '%s %s state=%s wchan=%s utime=%s\n' "${task##*/}" "$(cat "$task/comm" 2>/dev/null)" \
+                "$(awk '{print $3}' "$task/stat" 2>/dev/null)" "$(cat "$task/wchan" 2>/dev/null)" \
+                "$(awk '{print $14}' "$task/stat" 2>/dev/null)"
+        done
+        sleep 1
+    done
+    if command -v gdb >/dev/null; then
+        printf '\n--- gdb backtrace of wq:hp_default ---\n'
+        tid=$(grep -l 'wq:hp_default' /proc/"$px4_pid"/task/*/comm 2>/dev/null | head -1 | cut -d/ -f5)
+        [[ -n "$tid" ]] && timeout 20 gdb -batch -p "$tid" -ex 'bt' 2>&1 | tail -30
+    fi
+fi
 probe gz topic -e -n 1 -t /world/zymyr_cage/stats
 probe gz topic -e -n 1 -t /world/zymyr_cage/model/x500_flow_0/link/base_link/sensor/imu_sensor/imu
 probe gz topic -e -n 1 -t /model/x500_flow_0/pose
