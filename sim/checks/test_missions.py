@@ -139,7 +139,16 @@ def test_client_loss_requests_landing(monitor):
         drone.takeoff(.8)
         # Stop application heartbeats without stopping PX4 or the supervisor.
         drone.closed.set()
-        deadline=time.monotonic()+20
+        # Supervisor reaction is wall-clock: 2 s lease plus margin, never relaxed.
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            status=control._request("status")
+            if status["latched"]:break
+            time.sleep(.1)
+        else:pytest.fail("Client loss did not latch a landing request")
+        assert status["reason"]=="LEASE_EXPIRED"
+        # Physical descent runs in simulated time; CPU-only CI runs at ~0.2-0.3x real time.
+        deadline=time.monotonic()+90
         while time.monotonic()<deadline:
             status=control._request("status")
             if status["landed"] and not status["armed"]:break
