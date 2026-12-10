@@ -82,6 +82,20 @@ def prepare_origin(monitor):
 
 
 @pytest.mark.parametrize("name",["takeoff_land","square","marker_route","find_marker"])
+def print_attempt_summary(attempt):
+    """Compact failure evidence for CI logs: what the rubric saw, every ~0.5 s."""
+    evidence=attempt.get("evidence") or {}
+    samples=evidence.get("samples") or []
+    print("ATTEMPT samples=%d markers=%d issues=%s" % (len(samples), len(evidence.get("markers") or []),
+                                                     evidence.get("issues")))
+    last=None
+    for s in samples:
+        if last is None or s["t"]-last>=.5 or s is samples[-1]:
+            last=s["t"]
+            print("ATTEMPT t=%.2f xyz=%s landed=%s armed=%s valid=%s" % (
+                s["t"], [None if v is None else round(v,3) for v in s["xyz"]], s["landed"], s["armed"], s["valid"]))
+
+
 def test_mission(name,monitor,lesson=None):
     prepare_origin(monitor)
     samples,visions,gps=monitor
@@ -104,6 +118,11 @@ def test_mission(name,monitor,lesson=None):
                 # Read before releasing the session so feedback belongs to this attempt.
                 report=drone.lesson_report(lesson, language="en")
                 (evidence_dir/"lesson-report.json").write_text(json.dumps(report))
+                if report["status"]!="passed":
+                    print("LESSON REPORT", json.dumps(report))
+                    attempt=drone._request("attempt_report", lesson=lesson, language="en")
+                    (evidence_dir/"attempt.json").write_text(json.dumps(attempt, default=str))
+                    print_attempt_summary(attempt)
                 assert report["status"]=="passed", report
     finally:
         ended=time.monotonic()

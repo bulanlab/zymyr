@@ -49,7 +49,9 @@ Marker lesson uses fixture ID 1 at (0.6,0.6); callers cannot override the rubric
         def near(s, target):
             return math.dist(s['xyz'], target) <= .12
         airborne = [s for s in samples if not s['landed'] and s['armed']]
-        takeoff = next((s for s in airborne if near(s, (0,0,.8))), None)
+        # takeoff() climbs straight up from where the aircraft stands; a landing a few
+        # centimetres off the launch tag must not move the takeoff check off-vertical.
+        takeoff = next((s for s in airborne if near(s, (start['xyz'][0], start['xyz'][1], .8))), None)
         if takeoff is None:
             return result('takeoff')
         if lesson == '02_square':

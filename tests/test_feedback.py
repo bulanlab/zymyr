@@ -74,6 +74,16 @@ def test_landing_is_judged_against_grounded_start_height():
     assert evaluate('01_first_takeoff',data)['code']=='landing'
 
 
+def test_takeoff_is_vertical_from_the_actual_start():
+    # Start 9 cm off the tag; the vertical climb sits 0.13 m from (0, 0, 0.8) at z 0.72.
+    data=evidence([(.09,-.04,.72),(.6,0,.8),(.6,.6,.8),(0,.6,.8),(0,0,.8)])
+    data['samples'][0]['xyz']=[.09,-.04,0]
+    assert evaluate('02_square',data)['status']=='passed'
+    data=evidence([(.4,.4,.8),(.6,0,.8),(.6,.6,.8),(0,.6,.8),(0,0,.8)])
+    data['samples'][0]['xyz']=[.09,-.04,0]
+    assert evaluate('02_square',data)['status']!='passed'  # sideways first is not a takeoff
+
+
 def test_no_takeoff_and_malformed_input():
     assert evaluate('01_first_takeoff',evidence([(0,0,.2)]))['code']=='takeoff'
     for value in (None,{},[],{'complete':True,'samples':[None,None]}):
