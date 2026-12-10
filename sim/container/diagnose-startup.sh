@@ -7,13 +7,6 @@ probe() {
     timeout --signal=TERM --kill-after=1 3 "$@"
     printf 'probe exit: %s\n' "$?"
 }
-probe gz topic -e -t /world/zymyr_cage/stats
-probe gz topic -e -t /world/zymyr_cage/model/x500_flow_0/link/base_link/sensor/imu_sensor/imu
-probe gz topic -e -t /model/x500_flow_0/pose
-probe gz topic -l
-probe gz topic -i -t /x500_flow_0/command/motor_speed
-probe gz topic -e -t /x500_flow_0/command/motor_speed
-probe gz topic -e -t /world/zymyr_cage/pose/info
 px4_bin=/opt/px4/build/px4_sitl_default/bin
 system_exec=/opt/zymyr/sim/container/system-exec.sh
 # Battery publication first: two uORB samples one second apart show whether
@@ -28,6 +21,13 @@ for param in BAT1_SOURCE BAT1_N_CELLS BAT1_V_EMPTY BAT1_V_CHARGED SIM_BAT_ENABLE
     probe "$system_exec" "$px4_bin/px4-param" show "$param"
 done
 probe "$system_exec" "$px4_bin/px4-uorb" top -1
+probe gz topic -e -n 1 -t /world/zymyr_cage/stats
+probe gz topic -e -n 1 -t /world/zymyr_cage/model/x500_flow_0/link/base_link/sensor/imu_sensor/imu
+probe gz topic -e -n 1 -t /model/x500_flow_0/pose
+probe gz topic -l
+probe gz topic -i -t /x500_flow_0/command/motor_speed
+probe gz topic -e -n 1 -t /x500_flow_0/command/motor_speed
+probe gz topic -e -n 1 -t /world/zymyr_cage/pose/info
 for topic in sensor_accel sensor_gyro vehicle_imu sensor_combined vehicle_attitude estimator_status_flags vehicle_local_position battery_status vehicle_status vehicle_land_detected; do
     probe "$system_exec" "$px4_bin/px4-listener" "$topic" -n 1
 done

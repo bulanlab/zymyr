@@ -54,6 +54,8 @@ cleanup() {
     python3 /opt/zymyr/tools/collect_sitl_logs.py > /opt/zymyr/logs/collection.log 2>&1 || {
         echo "Flight log export failed; inspect collection.log" >&2
     }
+    # Read-only flight timeline for CI logs; never affects the verdict.
+    timeout 60 /opt/px4-build-env/bin/python /opt/zymyr/tools/ulog_digest.py >&2 || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT
