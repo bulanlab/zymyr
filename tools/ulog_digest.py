@@ -168,9 +168,11 @@ def truth(out=print):
             samples = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        zs = [s[3] for s in samples if isinstance(s, (list, tuple)) and len(s) >= 4]
+        rows = [s for s in samples if isinstance(s, (list, tuple)) and len(s) >= 4]
+        zs = [s[3] for s in rows]
         if zs:
-            out(f"truth {path.parent.name}: samples={len(zs)} z_first={zs[0]:.3f} z_min={min(zs):.3f} z_max={max(zs):.3f}")
+            out(f"truth {path.parent.name}: samples={len(zs)} z_first={zs[0]:.3f} z_min={min(zs):.3f} z_max={max(zs):.3f}"
+                f" xy_first=({rows[0][1]:.3f},{rows[0][2]:.3f}) xy_last=({rows[-1][1]:.3f},{rows[-1][2]:.3f})")
 
 
 def main(argv):

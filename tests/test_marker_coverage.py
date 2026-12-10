@@ -66,7 +66,10 @@ GROUND_CAMERA_HEIGHT = 0.227 - CAMERA_BELOW_BODY  # body rests 0.227 m above the
 @pytest.mark.parametrize("spot", [(0, 0), (.6, .6), (.6, -.6), (-.6, .6), (-.6, -.6)])
 def test_landing_spots_keep_a_marker_in_view_from_the_ground(spot):
     """Readiness before the next takeoff needs a camera fix while still on the ground."""
-    for dx, dy in [(0, 0), (.02, 0), (0, .02), (-.02, -.02)]:
+    # Corner tags are small: a real SITL landing at (0.6, 0.6) drifted ~4.5 cm (run 4ee67fd).
+    # The 0.12 m launch tag keeps its lesson size, so the origin tolerance stays ~2.5 cm.
+    drift = .05 if spot != (0, 0) else .025
+    for dx, dy in [(0, 0), (drift, 0), (0, drift), (-drift, -drift), (drift * .7, -drift * .7)]:
         assert whole_markers_visible(spot[0] + dx, spot[1] + dy, GROUND_CAMERA_HEIGHT), (spot, dx, dy)
 
 

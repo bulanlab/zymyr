@@ -70,3 +70,31 @@ class VisionTests(unittest.TestCase):
         pixels, _ = cv2.projectPoints(marker_corners(old), rvec,
                                      -rotation @ np.array([0.,0.,.12]), matrix, np.zeros(5))
         self.assertTrue(np.any(pixels[:,:,1] < 0) or np.any(pixels[:,:,1] >= 480))
+
+    def test_small_corner_tag_detected_from_ground_and_mission_height(self):
+        # Corner tags are 0.06 m so a grounded camera still sees one whole tag after
+        # a few centimetres of landing drift; they must still be found in flight.
+        import json
+        from pathlib import Path
+        markers = json.loads((Path(__file__).resolve().parents[1]/"config/markers.json").read_text())["markers"]
+        marker = next(m for m in markers if m["id"] == 1)
+        detector = MapDetector([marker])
+        focal = 320 / math.tan(1.6 / 2)
+        matrix = np.array([[focal,0.,320.],[0.,focal,240.],[0.,0.,1.]])
+        source = generate_marker(detector.dictionary, marker["id"], 240)
+        rotation = R_BODY_CAMERA.T
+        rvec, _ = cv2.Rodrigues(rotation)
+        for dx, height in ((.04, .127), (0., .127), (.1, .7), (0., .7)):
+            camera = np.array([marker["x"] + dx, marker["y"], height])
+            pixels, _ = cv2.projectPoints(marker_corners(marker), rvec,
+                                         -rotation @ camera, matrix, np.zeros(5))
+            pixels = pixels.reshape(4,2).astype(np.float32)
+            transform = cv2.getPerspectiveTransform(np.float32([[0,0],[239,0],[239,239],[0,239]]), pixels)
+            frame = cv2.warpPerspective(source, transform, (640,480),
+                                        flags=cv2.INTER_LINEAR, borderValue=255)
+            pose = detector.process(frame, matrix, np.zeros(5))
+            self.assertIsNotNone(pose, (dx, height))
+            self.assertEqual(pose["ids"], [1])
+            self.assertAlmostEqual(pose["position"][0], camera[0], delta=.03)
+            self.assertAlmostEqual(pose["position"][1], camera[1], delta=.03)
+            self.assertAlmostEqual(pose["position"][2], height+.10, delta=.07)
