@@ -16,6 +16,11 @@ sleep 1
 probe "$system_exec" "$px4_bin/px4-listener" battery_status -n 1
 probe "$system_exec" "$px4_bin/px4-listener" vehicle_status -n 1
 probe "$system_exec" "$px4_bin/px4-battery_simulator" status
+# Cycle counters one second apart: a frozen count means the work item is no longer run.
+for sample in 1 2; do
+    probe bash -c "\"$system_exec\" \"$px4_bin/px4-perf\" | grep -E 'battery_simulator|system_power'"
+    sleep 1
+done
 probe "$system_exec" "$px4_bin/px4-uxrce_dds_client" status
 for param in BAT1_SOURCE BAT1_N_CELLS BAT1_V_EMPTY BAT1_V_CHARGED SIM_BAT_ENABLE SIM_BAT_DRAIN SIM_BAT_MIN_PCT COM_ARM_BAT_MIN; do
     probe "$system_exec" "$px4_bin/px4-param" show "$param"
