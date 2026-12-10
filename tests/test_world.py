@@ -28,10 +28,9 @@ class WorldTests(unittest.TestCase):
             config.write_text(json.dumps(dict(markers=[dict(id=0,x=0,y=0,size=.3)])))
             for _ in range(2):generate(root,root/'out',config)
             self.assertEqual(len(ET.parse(model).findall('.//sensor[@name="down"]')),1)
-            # Grayscale keeps geometry and rate but cuts each DDS image to a third,
-            # so large best-effort frames are not lost between Gazebo and vision.
+            # RGB: Gazebo's L8 output was not decodable by ArUco in real SITL (run 27ff393).
             down=ET.parse(model).find('.//sensor[@name="down"]')
-            self.assertEqual(down.findtext('camera/image/format'),'L8')
+            self.assertEqual(down.findtext('camera/image/format'),'R8G8B8')
             self.assertEqual((down.findtext('camera/image/width'),down.findtext('camera/image/height'),
                               down.findtext('camera/horizontal_fov'),down.findtext('update_rate')),('640','480','1.6','30'))
             world=ET.parse(root/'out/cage.sdf')

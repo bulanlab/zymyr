@@ -152,7 +152,7 @@ def generate(source,output,map_file):
                                use_pose_vector_msg="true", update_frequency="60").items():
             ET.SubElement(pose, key).text = value
     if model.find("link[@name='zymyr_camera']") is None:
-        camera=ET.fromstring('''<link name="zymyr_camera"><pose relative_to="base_link">0 0 -0.10 0 1.5707963267948966 0</pose><inertial><mass>0.01</mass><inertia><ixx>0.00001</ixx><iyy>0.00001</iyy><izz>0.00001</izz></inertia></inertial><sensor name="down" type="camera"><always_on>true</always_on><update_rate>30</update_rate><topic>/zymyr/down/image</topic><camera><horizontal_fov>1.6</horizontal_fov><image><width>640</width><height>480</height><format>L8</format></image><clip><near>0.02</near><far>20</far></clip><camera_info_topic>/zymyr/down/camera_info</camera_info_topic></camera></sensor></link>''')
+        camera=ET.fromstring('''<link name="zymyr_camera"><pose relative_to="base_link">0 0 -0.10 0 1.5707963267948966 0</pose><inertial><mass>0.01</mass><inertia><ixx>0.00001</ixx><iyy>0.00001</iyy><izz>0.00001</izz></inertia></inertial><sensor name="down" type="camera"><always_on>true</always_on><update_rate>30</update_rate><topic>/zymyr/down/image</topic><camera><horizontal_fov>1.6</horizontal_fov><image><width>640</width><height>480</height><format>R8G8B8</format></image><clip><near>0.02</near><far>20</far></clip><camera_info_topic>/zymyr/down/camera_info</camera_info_topic></camera></sensor></link>''')
         model.append(camera)
         joint=ET.SubElement(model,"joint",name="zymyr_camera_joint",type="fixed")
         ET.SubElement(joint,"parent").text="base_link";ET.SubElement(joint,"child").text="zymyr_camera"

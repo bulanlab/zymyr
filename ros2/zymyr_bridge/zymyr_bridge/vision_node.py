@@ -8,7 +8,7 @@ import numpy as np
 import rclpy
 from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image, CameraInfo
 from std_msgs.msg import String
 from px4_msgs.msg import VehicleOdometry
@@ -36,8 +36,12 @@ class VisionNode(Node):
         self.last_stamp=0
         self.out=self.create_publisher(String,"/zymyr/vision",10)
         self.odom=self.create_publisher(VehicleOdometry,topic("in","vehicle_visual_odometry",VehicleOdometry),10)
-        self.create_subscription(CameraInfo,"/zymyr/down/camera_info",self.info,qos_profile_sensor_data)
-        self.create_subscription(Image,"/zymyr/down/image",self.image,qos_profile_sensor_data)
+        # Reliable, shallow queue: ~0.9 MB RGB frames are split into many DDS
+        # fragments; best effort drops a whole frame when one fragment is lost
+        # under CI load. The 0.3 s age gate below still discards late frames.
+        frames=QoSProfile(depth=2,reliability=ReliabilityPolicy.RELIABLE,history=HistoryPolicy.KEEP_LAST)
+        self.create_subscription(CameraInfo,"/zymyr/down/camera_info",self.info,frames)
+        self.create_subscription(Image,"/zymyr/down/image",self.image,frames)
         # Read-only counters, logged once per wall second; they never gate a pose.
         self.reset_stats()
         self.create_timer(1.0,self.report,clock=Clock(clock_type=ClockType.STEADY_TIME))
