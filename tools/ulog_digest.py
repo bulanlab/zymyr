@@ -38,6 +38,14 @@ def at(data, field, t_us):
     return None if lo == 0 else data[field][lo - 1]
 
 
+def lag_ms(data, t_us):
+    """PX4 receive time minus sample time of the last external-vision message."""
+    stamp, sample = at(data, "timestamp", t_us), at(data, "timestamp_sample", t_us)
+    if stamp is None or sample is None:
+        return None
+    return (int(stamp) - int(sample)) / 1000.0
+
+
 def count(data, start, end):
     if data is None:
         return 0
@@ -73,12 +81,13 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
     flags, local = series(ulog, "estimator_status_flags"), series(ulog, "vehicle_local_position")
     motors, land = series(ulog, "actuator_motors"), series(ulog, "vehicle_land_detected")
     setpoint = series(ulog, "trajectory_setpoint")
+    ev_aid = series(ulog, "estimator_aid_src_ev_pos")
     params = {k: ulog.initial_parameters.get(k) for k in ("MPC_THR_HOVER", "MPC_USE_HTE", "SIM_GZ_EC_MAX1", "EKF2_HGT_REF")}
     out("params " + json.dumps(params))
     out(f"digest: {path.name} armed_at={fmt(armed_at / 1e6 if armed_at else None)}s "
         f"end={end / 1e6:.2f}s battery_msgs={0 if battery is None else len(battery['timestamp'])}")
     out("t_rel  arm nav | bat_n bat_age | ev_n | " + " ".join(f[3:] for f in FLAGS) +
-        " | z vz zsp | xyR zR | m0 m1 m2 m3 | land maybe gc")
+        " | z vz zsp | xyR zR | m0 m1 m2 m3 | land maybe gc | ev_lag_ms ev_fused ev_rej")
     t = start
     rows = 0
     while t <= end and rows < max_rows:
@@ -92,7 +101,8 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
                fmt(at(local, "z", nxt)), fmt(at(local, "vz", nxt)), fmt(at(setpoint, "position[2]", nxt)), "|",
                fmt(at(local, "xy_reset_counter", nxt)), fmt(at(local, "z_reset_counter", nxt)), "|",
                " ".join(fmt(at(motors, f"control[{i}]", nxt)) for i in range(4)), "|",
-               fmt(at(land, "landed", nxt)), fmt(at(land, "maybe_landed", nxt)), fmt(at(land, "ground_contact", nxt))]
+               fmt(at(land, "landed", nxt)), fmt(at(land, "maybe_landed", nxt)), fmt(at(land, "ground_contact", nxt)), "|",
+               fmt(lag_ms(odom, nxt)), fmt(at(ev_aid, "fused", nxt)), fmt(at(ev_aid, "innovation_rejected", nxt))]
         out(" ".join(row))
         t = nxt
         rows += 1

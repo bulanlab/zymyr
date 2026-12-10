@@ -48,8 +48,11 @@ class MapDetector:
         self.dictionary=cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
         self.detector=cv2.aruco.ArucoDetector(self.dictionary,cv2.aruco.DetectorParameters()) if hasattr(cv2.aruco,"ArucoDetector") else None
 
+    last_ids = ()
+
     def process(self, image, matrix, distortion):
         corners, ids, _=self.detector.detectMarkers(image) if self.detector else cv2.aruco.detectMarkers(image,self.dictionary)
+        self.last_ids = () if ids is None else tuple(int(i) for i in ids.flatten() if int(i) in self.markers)
         if ids is None: return None
         objects, pixels, seen=[],[],[]
         for corner, marker_id in zip(corners,ids.flatten()):

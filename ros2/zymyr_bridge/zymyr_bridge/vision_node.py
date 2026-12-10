@@ -6,6 +6,7 @@ import time
 import cv2
 import numpy as np
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image, CameraInfo
@@ -37,6 +38,14 @@ class VisionNode(Node):
         self.odom=self.create_publisher(VehicleOdometry,topic("in","vehicle_visual_odometry",VehicleOdometry),10)
         self.create_subscription(CameraInfo,"/zymyr/down/camera_info",self.info,qos_profile_sensor_data)
         self.create_subscription(Image,"/zymyr/down/image",self.image,qos_profile_sensor_data)
+        # Read-only counters, logged once per wall second; they never gate a pose.
+        self.stats=dict(frames=0,stale=0,max_age=0.,no_marker=0,pnp_rejected=0,published=0,ids={})
+        self.create_timer(1.0,self.report,clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    def report(self):
+        stats=dict(self.stats,ids={str(k):v for k,v in self.stats["ids"].items()})
+        print(json.dumps(dict(event="vision_stats",**stats)),flush=True)
+        self.stats=dict(frames=0,stale=0,max_age=0.,no_marker=0,pnp_rejected=0,published=0,ids={})
 
     def info(self,msg):
         self.matrix=np.array(msg.k).reshape(3,3)
@@ -46,7 +55,11 @@ class VisionNode(Node):
         if self.matrix is None:return
         stamp=msg.header.stamp.sec*1_000_000_000+msg.header.stamp.nanosec
         age=(self.get_clock().now().nanoseconds-stamp)/1e9
-        if stamp<=self.last_stamp or not 0<=age<=0.3:return
+        self.stats["frames"]+=1
+        self.stats["max_age"]=max(self.stats["max_age"],round(age,3))
+        if stamp<=self.last_stamp or not 0<=age<=0.3:
+            self.stats["stale"]+=1
+            return
         self.last_stamp=stamp
         channels={"rgb8":3,"bgr8":3,"mono8":1}.get(msg.encoding)
         if not channels:return
@@ -56,7 +69,12 @@ class VisionNode(Node):
             frame=cv2.cvtColor(frame,cv2.COLOR_RGB2GRAY if msg.encoding=="rgb8" else cv2.COLOR_BGR2GRAY)
         else:frame=frame[:,:,0]
         pose=self.detector.process(frame,self.matrix,self.distortion)
-        if pose is None:return
+        for marker_id in self.detector.last_ids:
+            self.stats["ids"][marker_id]=self.stats["ids"].get(marker_id,0)+1
+        if pose is None:
+            self.stats["no_marker" if not self.detector.last_ids else "pnp_rejected"]+=1
+            return
+        self.stats["published"]+=1
         markers=[dict(id=i,x=self.detector.markers[i]["x"],y=self.detector.markers[i]["y"]) for i in pose["ids"]]
         self.out.publish(String(data=json.dumps(dict(position=pose["position"].tolist(),yaw=pose["yaw"],
                                       age=age,markers=markers,reprojection_error=pose["reprojection_error"]))))
