@@ -30,6 +30,10 @@ hover_thrust=$(python3 /opt/zymyr/tools/sitl_hover_thrust.py \
     exit 1
 }
 export PX4_PARAM_MPC_THR_HOVER="$hover_thrust" PX4_PARAM_MPC_USE_HTE=0
+# SITL only: log from boot instead of starting a full ULog at every arming. The start-up
+# burst coincided with external-vision gaps right after arming (EKF reset, POSITION_INVALID,
+# run on a62508c). Logging content and flight checks are unchanged.
+export PX4_PARAM_SDLOG_MODE=2
 chmod 700 "$XDG_RUNTIME_DIR"
 # Fail before starting flight processes when CLI discovery is incomplete.
 {

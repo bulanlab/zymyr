@@ -75,7 +75,9 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
         out("digest: vehicle_status missing in", path)
         return
     arming = [(int(t), int(s)) for t, s in zip(status["timestamp"], status["arming_state"])]
-    armed_at = next((t for t, s in arming if s == 2), None)
+    # One log may hold several flights (SDLOG_MODE=2): analyse the last arming.
+    armed_at = next((t for (t, s), (_, p) in zip(reversed(arming), reversed([(0, 0)] + arming[:-1]))
+                     if s == 2 and p != 2), None)
     start = max(0, (armed_at if armed_at is not None else arming[0][0]) - int(before_s * 1e6))
     end = int(ulog.last_timestamp)
     battery, odom = series(ulog, "battery_status"), series(ulog, "vehicle_visual_odometry")
