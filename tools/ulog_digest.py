@@ -73,6 +73,8 @@ def digest(path, out=print, step_s=0.5, before_s=3.0, max_rows=90):
     flags, local = series(ulog, "estimator_status_flags"), series(ulog, "vehicle_local_position")
     motors, land = series(ulog, "actuator_motors"), series(ulog, "vehicle_land_detected")
     setpoint = series(ulog, "trajectory_setpoint")
+    params = {k: ulog.initial_parameters.get(k) for k in ("MPC_THR_HOVER", "MPC_USE_HTE", "SIM_GZ_EC_MAX1", "EKF2_HGT_REF")}
+    out("params " + json.dumps(params))
     out(f"digest: {path.name} armed_at={fmt(armed_at / 1e6 if armed_at else None)}s "
         f"end={end / 1e6:.2f}s battery_msgs={0 if battery is None else len(battery['timestamp'])}")
     out("t_rel  arm nav | bat_n bat_age | ev_n | " + " ".join(f[3:] for f in FLAGS) +

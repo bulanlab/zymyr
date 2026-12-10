@@ -67,6 +67,11 @@ RUN source /opt/ros/jazzy/setup.bash && source /opt/ros_ws/install/setup.bash \
     && gz service --help > /opt/zymyr/build-manifest/gz-service-help.txt
 RUN PYTHONPATH=/opt/zymyr/sdk/python python3 /opt/zymyr/tools/generate_world.py --source /opt/px4/Tools/simulation/gz \
     --output /opt/zymyr/sim/worlds --map /opt/zymyr/config/markers.json
+# Fail the build, not the flight, if the SITL hover calibration cannot be derived.
+RUN mkdir -p /opt/zymyr/build-manifest && python3 /opt/zymyr/tools/sitl_hover_thrust.py \
+    --models /opt/px4/Tools/simulation/gz/models --model x500_flow \
+    --airframe /opt/px4/build/px4_sitl_default/etc/init.d-posix/airframes/4001_gz_x500 \
+    --world /opt/zymyr/sim/worlds/cage.sdf --report /opt/zymyr/build-manifest/sitl-hover-thrust.json
 RUN chmod +x /opt/zymyr/sim/container/entrypoint.sh
 WORKDIR /opt/zymyr
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/zymyr/sim/container/entrypoint.sh"]
