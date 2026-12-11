@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import platform
 import os
+import secrets
 import selectors
 import signal
 import sys
@@ -46,13 +47,13 @@ def check_junit(path):
     return len(cases)
 
 
-def run_stage(command, output, cwd=ROOT, timeout=120):
+def run_stage(command, output, cwd=ROOT, timeout=120, env=None):
     """Tee raw evidence to disk and CI, with time left for artifact upload."""
     print("Starting "+output.stem+" (limit "+str(timeout)+"s)", flush=True)
     started = time.monotonic()
     with output.open('wb') as log, subprocess.Popen(
             command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            start_new_session=True) as process:
+            start_new_session=True, env=env) as process:
         completed = False
         try:
             with selectors.DefaultSelector() as selector:
@@ -97,6 +98,52 @@ def run_stage(command, output, cwd=ROOT, timeout=120):
     print("Finished "+output.stem, flush=True)
 
 
+PLAYWRIGHT_IMAGE = 'mcr.microsoft.com/playwright:v1.62.1-noble'
+
+
+def run_web(compose, logs, destination, run_id, timeout):
+    """M07: the browser editor against the real PX4 service.
+
+    The SITL stack runs in one container (sim/checks/web_hold.py keeps it up and records
+    Gazebo's pose); a Playwright container joins its network namespace, so the service
+    stays bound to loopback and no port is published. The token is passed through the
+    environment only, never on a command line that is stored in the report.
+    """
+    started = time.monotonic()
+    web = logs/'web'
+    web.mkdir(parents=True, exist_ok=True)   # owned by this user so 'done' can be created
+    env = dict(os.environ, ZYMYR_TOKEN=secrets.token_hex(32))
+    name = 'zymyr-web-'+run_id.lower()
+    stack = compose+['run','--rm','-T','--name',name,'-e','ZYMYR_TOKEN','sim','python3','-m','sim.checks.web_hold']
+    with (destination/'web-stack.log').open('wb') as log:
+        holder = subprocess.Popen(stack, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env,
+                                  start_new_session=True)
+        try:
+            while not (web/'ready').exists():
+                if holder.poll() is not None:
+                    raise RuntimeError('SITL stack for the browser check exited early; see web-stack.log')
+                if time.monotonic()-started > 600:
+                    raise RuntimeError('SITL stack for the browser check was not ready in 600s')
+                time.sleep(1)
+            browser = ['docker','run','--rm','--network','container:'+name,'-e','ZYMYR_TOKEN',
+                       '-e','ZYMYR_URL=http://127.0.0.1:8080','-e','ZYMYR_WEB_OUT=/out',
+                       '-v',str(ROOT/'web'/'tests')+':/tests:ro','-v',str(web)+':/out',
+                       PLAYWRIGHT_IMAGE,'bash','-c',
+                       'cd /tmp && npm install --silent --no-audit --no-fund playwright@1.62.1 '
+                       '&& NODE_PATH=/tmp/node_modules node /tests/editor_sitl.cjs']
+            run_stage(browser, destination/'web.log', timeout=max(60, timeout-(time.monotonic()-started)), env=env)
+        finally:
+            (web/'done').touch()
+            try:
+                code = holder.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                os.killpg(holder.pid, signal.SIGTERM)
+                code = holder.wait(timeout=30)
+    if code:
+        raise RuntimeError('Independent Gazebo check of the browser session failed; see web-stack.log')
+    return json.loads((web/'truth-summary.json').read_text())
+
+
 def interrupted(signum, frame):
     raise RuntimeError("Acceptance interrupted by signal "+str(signum))
 
@@ -124,7 +171,7 @@ def main():
         and not any(part.endswith('.egg-info') for part in p.parts)}
     for name in ('compose.yaml','pytest.ini','.dockerignore'):
         report['source_sha256'][name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
-    deadline = time.monotonic()+55*60
+    deadline = time.monotonic()+130*60
     previous_term = signal.signal(signal.SIGTERM, interrupted)
     previous_int = signal.signal(signal.SIGINT, interrupted)
     try:
@@ -142,12 +189,16 @@ def main():
             # Total stage budgets leave room inside the Actions job for startup and
             # artifact upload; no flight acceptance is skipped. Ten real missions at
             # CPU-only real-time factors of 0.15-0.3 need ~15-25 minutes.
-            timeout = min({'build': 2400, 'sitl': 2400}.get(name, 120),
+            timeout = min({'build': 2400, 'sitl': 3600}.get(name, 120),
                           deadline-time.monotonic())
             if timeout <= 0:
                 raise RuntimeError('Overall acceptance time budget exhausted before '+name)
             run_stage(command,destination/(name+'.log'), timeout=timeout)
         report['tests'] = check_junit(logs/'sitl.xml')
+        report['stage'] = 'web'
+        (destination/'result.json').write_text(json.dumps(report,indent=2))
+        report['web'] = run_web(compose, logs, destination, run_id,
+                                min(2400, deadline-time.monotonic()))
         report['status'] = 'automated_checks_passed'
     except (OSError,RuntimeError,ValueError,ET.ParseError) as error:
         report['status']='failed'

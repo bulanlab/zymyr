@@ -89,6 +89,7 @@ def test_acceptance_scopes_collection_to_flight_suites(tmp_path, monkeypatch):
             source, _, _ = evidence(output.parent/'sim')
             assert source.exists()
     monkeypatch.setattr(runner, 'run_stage', stage)
+    monkeypatch.setattr(runner, 'run_web', lambda *a, **k: dict(final_on_ground=True))
     assert runner.main() == 0
     command=calls[-1]
     start=command.index('pytest')+1
@@ -115,8 +116,9 @@ def test_overall_deadline_preserves_failed_report(tmp_path, monkeypatch):
     def stage(command, output, *, timeout):
         calls.append((output.stem, timeout))
         # Model elapsed time outside the subprocess as well as inside it.
-        now[0] += 1100
+        now[0] += 2700
     monkeypatch.setattr(runner, 'run_stage', stage)
+    monkeypatch.setattr(runner, 'run_web', lambda *a, **k: dict(final_on_ground=True))
     assert runner.main() == 1
     assert [name for name, _ in calls] == ['docker-version', 'compose-version', 'configuration']
     report=json.loads(next(tmp_path.rglob('result.json')).read_text())
