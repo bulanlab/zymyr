@@ -12,7 +12,7 @@ const token=process.env.ZYMYR_TOKEN || 'browser-test-credential-never-for-deploy
   const page=await browser.newPage({viewport:{width:1400,height:1200}});
   const errors=[];const external=[];
   page.on('pageerror',error=>errors.push(error.message));
-  page.on('request',request=>{if(!request.url().startsWith(base))external.push(request.url());});
+  page.on('request',request=>{const url=request.url();if(!url.startsWith(base)&&!url.startsWith('blob:'+base+'/'))external.push(url);});
   await page.goto(base+'/editor');
   await page.fill('#token',token);
   await page.click('#reset');
@@ -91,13 +91,55 @@ const token=process.env.ZYMYR_TOKEN || 'browser-test-credential-never-for-deploy
   await page.waitForFunction(()=>document.getElementById('lessonReport').dataset.status==='passed',{},{timeout:30000});
   await page.waitForFunction(()=>!document.getElementById('run').disabled);
   assert((await page.locator('#code').textContent()).includes('find_marker(id=1)'));
+  // Student Python: blocks -> Python -> sandboxed run -> server lesson report.
+  await page.click('#reset');
+  await page.waitForFunction(()=>document.getElementById('state').textContent.includes('IDLE'));
+  await page.click('#first');await page.fill('#pythonSource','');await page.click('#pythonFromBlocks');
+  await page.waitForFunction(()=>document.getElementById('pythonSource').value==='from zymyr import Drone\n\nwith Drone() as drone:\n    drone.takeoff(z=0.8)\n    drone.land()\n');
+  // The previous marker mission landed at (0.6, 0.6); lesson 1 is graded over the origin.
+  await page.fill('#pythonSource','from zymyr import Drone\n\nwith Drone() as drone:\n    drone.takeoff(z=0.8)\n    drone.navigate(0, 0, 0.8, speed=0.3)\n    print(drone.get_position())\n    drone.land()\n');
+  await page.click('#runPython');
+  await page.waitForFunction(()=>document.getElementById('programOutput').dataset.status==='finished',{},{timeout:30000});
+  await page.waitForFunction(()=>document.getElementById('lessonReport').dataset.status,{},{timeout:10000});
+  assert.equal(await page.locator('#lessonReport').getAttribute('data-status'),'passed',await page.locator('#lessonReport').textContent()+' | '+await page.locator('#programOutput').textContent());
+  assert.equal(await page.locator('#coach').getAttribute('data-code'),'program_finished');
+  assert((await page.locator('#programOutput').textContent()).includes('Position(x='));
+  await page.click('#reset');
+  await page.fill('#pythonSource','x = 1\nimport os\n');
+  await page.click('#runPython');
+  await page.waitForFunction(()=>document.getElementById('coach').dataset.code==='PROGRAM_REJECTED');
+  assert((await page.locator('#message').textContent()).includes('PROGRAM_REJECTED'));
+  await page.fill('#pythonSource','import time\nfrom zymyr import Drone\nwith Drone() as drone:\n    drone.takeoff(z=0.6)\n    time.sleep(60)\n');
+  await page.click('#runPython');
+  await page.waitForFunction(()=>document.getElementById('state').textContent.includes('"armed": true'),{},{timeout:15000});
+  assert.equal(await page.locator('#pythonSource').isDisabled(),true);
+  await page.click('#stop');
+  await page.waitForFunction(()=>!document.getElementById('runPython').disabled,{},{timeout:15000});
+  assert.equal(await page.locator('#programOutput').getAttribute('data-status'),'stopped',await page.locator('#programOutput').textContent());
+  const stopDeadline=Date.now()+10000;let stopped;
+  do{
+   stopped=await (await fetch(base+'/api',{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({action:'status'})})).json();
+   if(stopped.landed&&!stopped.armed)break;
+   await new Promise(r=>setTimeout(r,100));
+  }while(Date.now()<stopDeadline);
+  assert.equal(stopped.landed,true);assert.equal(stopped.armed,false);assert.equal(stopped.latched,true);assert(['USER_STOP','PROGRAM_STOPPED','SESSION_CLOSED'].includes(stopped.reason),stopped.reason);
+  await page.click('#reset');
+  // Video view: test pattern is labelled, frames refresh, toggle stops polling.
+  await page.click('#videoToggle');
+  await page.waitForFunction(()=>!document.getElementById('video').hidden&&document.getElementById('video').naturalWidth===160,{},{timeout:10000});
+  assert((await page.locator('#videoStatus').textContent()).includes('ТЕСТОВЫЙ ШАБЛОН'));
+  const firstFrame=Number(await page.locator('#video').getAttribute('data-frame-seq'));
+  await page.waitForFunction(seq=>Number(document.getElementById('video').dataset.frameSeq)>seq,firstFrame,{timeout:5000});
+  await page.screenshot({path:'artifacts/web/editor-python-video.png',fullPage:true});
+  await page.click('#videoToggle');
+  await page.waitForFunction(()=>document.getElementById('video').hidden);
   await page.route('**/api',route=>route.abort());
   await page.click('#check');
   await page.waitForFunction(()=>document.getElementById('coach').dataset.code==='unknown');
   assert((await page.locator('#coach').textContent()).includes('Результат неизвестен'));
   await page.unroute('**/api');
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  fs.writeFileSync('artifacts/web/result.json',JSON.stringify({passed:true,checkedAt:new Date().toISOString(),backend:'kinematic test double, not PX4 SITL',checks:['offline assets','Python export','three languages','invalid height rejected','first mission landed','square aborted and landed','localized coach','height guidance','confirmed completion is not lesson grade','network loss reports unknown','server-owned takeoff lesson report','marker Blockly mission','aborted attempt download','error block highlight and clear','source map in report'],pageErrors:errors,externalRequests:external},null,2));
+  fs.writeFileSync('artifacts/web/result.json',JSON.stringify({passed:true,checkedAt:new Date().toISOString(),backend:'kinematic test double, not PX4 SITL',checks:['offline assets','Python export','three languages','invalid height rejected','first mission landed','square aborted and landed','localized coach','height guidance','confirmed completion is not lesson grade','network loss reports unknown','server-owned takeoff lesson report','marker Blockly mission','aborted attempt download','error block highlight and clear','source map in report','sandboxed Python from blocks with lesson report','Python rejected before run','Python program stopped and landed','labelled test-pattern video refreshes'],pageErrors:errors,externalRequests:external},null,2));
   console.log('Editor checks passed on test double');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});
