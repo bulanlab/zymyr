@@ -9,9 +9,10 @@ import rclpy
 from rclpy.qos import qos_profile_sensor_data
 from px4_msgs.msg import (BatteryStatus, VehicleLocalPosition, VehicleStatus,
     VehicleLandDetected, OffboardControlMode, TrajectorySetpoint, VehicleCommand,
-    VehicleCommandAck)
+    VehicleCommandAck, EstimatorStatusFlags)
 from std_msgs.msg import String
 from zymyr.core import FlightError, Telemetry
+from .readiness import position_ready
 
 
 def topic(direction, name, cls):
@@ -38,6 +39,9 @@ class PX4Backend:
         self.markers={}
         self.reset_counters=None
         self.reset_detected=False
+        self.attitude_aligned=False
+        self.external_position_fused=False
+        self.external_height_fused=False
         self.last_supervisor_tick=time.monotonic()
         self.map_valid_until=0.
         self.pose_map=None
@@ -50,7 +54,8 @@ class PX4Backend:
         self.pub_led=self.node.create_publisher(String,"/zymyr/led",10)
         for cls,name,callback in [(VehicleLocalPosition,"vehicle_local_position",self.position),
                 (VehicleStatus,"vehicle_status",self.status),(VehicleLandDetected,"vehicle_land_detected",self.land_state),
-                (BatteryStatus,"battery_status",self.battery),(VehicleCommandAck,"vehicle_command_ack",self.ack)]:
+                (BatteryStatus,"battery_status",self.battery),
+                (EstimatorStatusFlags,"estimator_status_flags",self.estimator),(VehicleCommandAck,"vehicle_command_ack",self.ack)]:
             self.node.create_subscription(cls,topic("out",name,cls),self.wrap(name,callback),qos_profile_sensor_data)
         self.node.create_subscription(String,"/zymyr/vision",self.vision,10)
         self.raw=(0.,0.,0.)
@@ -79,8 +84,15 @@ class PX4Backend:
         self.reset_counters=counters
         self.t.xyz=tuple(a+b for a,b in zip(self.raw,self.offset))
         self.t.yaw=self.raw_yaw
-        self.t.valid=bool(msg.xy_valid and msg.z_valid and msg.heading_good_for_control and not self.reset_detected)
+        self.t.valid=position_ready(msg, self.attitude_aligned, self.reset_detected)
         self.t.received=time.monotonic()
+
+    def estimator(self,msg):
+        self.attitude_aligned=bool(msg.cs_tilt_align and msg.cs_yaw_align)
+        self.external_position_fused=bool(msg.cs_ev_pos)
+        self.external_height_fused=bool(msg.cs_ev_hgt)
+        if not self.attitude_aligned:
+            self.t.valid=False
 
     def status(self,msg):
         self.t.armed=msg.arming_state==VehicleStatus.ARMING_STATE_ARMED
@@ -112,10 +124,33 @@ class PX4Backend:
         with self.lock:
             result=Telemetry(**vars(self.t))
             now=time.monotonic()
-            for name in ("vehicle_local_position","vehicle_status","vehicle_land_detected","battery_status"):
+            for name in ("vehicle_local_position","vehicle_status","vehicle_land_detected","battery_status","estimator_status_flags"):
                 if now-self.fresh.get(name,-math.inf)>1.0:
                     result.received=-math.inf
             return result
+
+    def diagnostics(self):
+        """Report actual reception state without changing preflight decisions."""
+        with self.lock:
+            now = time.monotonic()
+            channels = {}
+            for cls, name in ((VehicleLocalPosition, "vehicle_local_position"),
+                              (VehicleStatus, "vehicle_status"),
+                              (VehicleLandDetected, "vehicle_land_detected"),
+                              (BatteryStatus, "battery_status"),
+                              (EstimatorStatusFlags, "estimator_status_flags")):
+                path = topic("out", name, cls)
+                received = self.fresh.get(name)
+                channels[name] = dict(topic=path,
+                    age=None if received is None else now-received,
+                    timestamp=self.stamps.get(name),
+                    publishers=self.node.count_publishers(path))
+            return dict(channels=channels, executor_alive=self.thread.is_alive(),
+                        attitude_aligned=self.attitude_aligned,
+                        external_position_fused=self.external_position_fused,
+                        external_height_fused=self.external_height_fused,
+                        map_observation_fresh=now <= self.map_valid_until,
+                        reset_counters=self.reset_counters)
 
     def timestamp(self): return self.node.get_clock().now().nanoseconds//1000
 

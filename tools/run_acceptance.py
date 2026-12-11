@@ -5,6 +5,11 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import os
+import selectors
+import signal
+import sys
+import time
 import subprocess
 import uuid
 import xml.etree.ElementTree as ET
@@ -33,11 +38,59 @@ def check_junit(path):
     return len(cases)
 
 
-def run_stage(command, output, cwd=ROOT):
-    with output.open('wb') as log:
-        result = subprocess.run(command, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, check=False)
-    if result.returncode:
-        raise RuntimeError('Command failed; see '+output.name+' (exit '+str(result.returncode)+')')
+def run_stage(command, output, cwd=ROOT, timeout=120):
+    """Tee raw evidence to disk and CI, with time left for artifact upload."""
+    print("Starting "+output.stem+" (limit "+str(timeout)+"s)", flush=True)
+    started = time.monotonic()
+    with output.open('wb') as log, subprocess.Popen(
+            command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            start_new_session=True) as process:
+        completed = False
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while selector.get_map():
+                    if time.monotonic()-started >= timeout:
+                        raise RuntimeError(output.stem+" exceeded "+str(timeout)+"s; see "+output.name)
+                    for key, _ in selector.select(timeout=.2):
+                        chunk = os.read(key.fileobj.fileno(), 65536)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            continue
+                        log.write(chunk)
+                        log.flush()
+                        sys.stdout.write(chunk.decode('utf-8', errors='replace'))
+                        sys.stdout.flush()
+            remaining = max(.01, timeout-(time.monotonic()-started))
+            try:
+                code = process.wait(timeout=remaining)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError(output.stem+" exceeded "+str(timeout)+"s") from error
+            if code:
+                raise RuntimeError('Command failed; see '+output.name+' (exit '+str(code)+')')
+            completed = True
+        finally:
+            if not completed:
+                # Descendants can retain stdout after their parent exits.
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                finally:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+    print("Finished "+output.stem, flush=True)
+
+
+def interrupted(signum, frame):
+    raise RuntimeError("Acceptance interrupted by signal "+str(signum))
 
 
 def main():
@@ -63,23 +116,37 @@ def main():
         and not any(part.endswith('.egg-info') for part in p.parts)}
     for name in ('compose.yaml','pytest.ini','.dockerignore'):
         report['source_sha256'][name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+    deadline = time.monotonic()+55*60
+    previous_term = signal.signal(signal.SIGTERM, interrupted)
+    previous_int = signal.signal(signal.SIGINT, interrupted)
     try:
         stages = [('docker-version',['docker','version']),('compose-version',['docker','compose','version']),
                   ('configuration',compose+['config','--quiet'])]
         if not args.skip_build:
             stages.append(('build',compose+['build','sim']))
         stages += [('image',compose+['images','--format','json']),
-                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','-m','sitl','-v',
+                   ('sitl',compose+['run','--rm','-T','sim','python3','-m','pytest','sim/checks','lessons','-m','sitl','-v','-x','--capture=tee-sys',
                      '--junitxml=/opt/zymyr/logs/sitl.xml'])]
         for name,command in stages:
             report['commands'].append(command)
-            run_stage(command,destination/(name+'.log'))
+            report['stage'] = name
+            (destination/'result.json').write_text(json.dumps(report,indent=2))
+            # Total stage budgets leave room inside the Actions job for startup and
+            # artifact upload; no flight acceptance is skipped. Ten real missions at
+            # CPU-only real-time factors of 0.15-0.3 need ~15-25 minutes.
+            timeout = min({'build': 2400, 'sitl': 2400}.get(name, 120),
+                          deadline-time.monotonic())
+            if timeout <= 0:
+                raise RuntimeError('Overall acceptance time budget exhausted before '+name)
+            run_stage(command,destination/(name+'.log'), timeout=timeout)
         report['tests'] = check_junit(logs/'sitl.xml')
         report['status'] = 'automated_checks_passed'
     except (OSError,RuntimeError,ValueError,ET.ParseError) as error:
         report['status']='failed'
         report['error']=str(error)
     finally:
+        signal.signal(signal.SIGTERM, previous_term)
+        signal.signal(signal.SIGINT, previous_int)
         (destination/'result.json').write_text(json.dumps(report,indent=2))
         print(destination)
     return 0 if report['status']=='automated_checks_passed' else 1

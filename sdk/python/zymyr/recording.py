@@ -2,6 +2,11 @@
 import math
 from .feedback import evaluate
 
+# Same freshness window as the backend's marker cache. The stored time is corrected by
+# the reported age, so the rubric still pairs the observation with the pose at that moment.
+# 0.1 s rejected every observation in slow SITL (15 Hz camera at ~0.2x real time).
+MARKER_MAX_AGE = .5
+
 
 class LessonRecording:
     def __init__(self):
@@ -58,7 +63,7 @@ class LessonRecording:
             return
         age = marker.get('age')
         if (self.session is not None and type(age) in (int,float)
-                and math.isfinite(age) and 0 <= age <= .1 and len(self.markers) < 1000):
+                and math.isfinite(age) and 0 <= age <= MARKER_MAX_AGE and len(self.markers) < 1000):
             self.markers.append(dict(id=marker['id'],t=now-age))
 
     def report(self, lesson, language, complete):

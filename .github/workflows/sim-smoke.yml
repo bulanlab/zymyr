@@ -24,13 +24,41 @@ jobs:
       - run: mkdocs build --strict
   sitl:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build and verify all required real SITL cases
-        run: python3 tools/run_acceptance.py
+      - name: Reclaim unused hosted runner SDK space
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = "github-hosted"
+          df -h /
+          # This disposable Linux job builds inside Docker; these host SDKs are unused.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache
+          df -h /
+          available_kb=$(df -Pk / | awk 'NR==2 {print $4}')
+          if (( available_kb < 40 * 1024 * 1024 )); then
+            echo "::error::SITL build requires at least 40 GiB free for image export and import"
+            exit 1
+          fi
+      - name: Set up cached image builder
+        uses: docker/setup-buildx-action@v4
+      - name: Build current checkout with reusable dependency layers
+        timeout-minutes: 50
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: sim/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: zymyr-sim:local
+          cache-from: type=gha,scope=zymyr-sitl
+          cache-to: type=gha,scope=zymyr-sitl,mode=max,timeout=120s,ignore-error=true
+      - name: Verify all required real SITL cases in the freshly built image
+        run: python3 tools/run_acceptance.py --skip-build
       - uses: actions/upload-artifact@v4
         if: always()
         with:
