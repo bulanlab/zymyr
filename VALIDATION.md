@@ -198,3 +198,33 @@ Projected-pixel tests using the configured tag and camera intrinsics detect tag 
 Run 48245126588 on cf6df1c built the image and passed unit/docs, Blockly, and Pi payload checks. The first real-SITL case still failed: after the stricter preflight acquired external-vision fusion with stable counters, PX4 armed and later reported takeoff, but the independent Gazebo model pose stayed at z=-0.0130001846 for all 552 mission samples. The command timed out after 45.007 wall seconds; there was no accepted flight. Artifact 16255379293 SHA256: 041891020cea653e783fba6cf302b6dbf1ca3138ce5b2335b9d2d644830288b6. PX4 ULog shows an offboard z target of -0.8 m, local position descending in NED to about -0.5 m, and motor outputs rising to about 0.71. Gazebo logs show four motor plugins listening on x500_flow_0/command/motor_speed. These facts do not establish that the physical model moved; PX4's internal height and external Gazebo model pose disagree.
 
 The next diagnostic adds bounded Gazebo motor-command and world-pose snapshots on failure. Do not substitute PX4 internal position for independent motion or relax the 45-second command deadline. Determine whether motor commands reach Gazebo, whether the base link moves while model pose remains static, and whether the vehicle has an unintended physical constraint.
+
+## Доведение SITL, 10 декабря 2026 (ветка claude/sitl-completion)
+
+Продолжение работы Codex из PR #1 (`47b9b5b`) в отдельной ветке; ветка Codex не менялась. Причины сбоев, изменения и что не переносится на аппарат: `docs/SITL_COMPLETION.ru.md`. Ограничения supervisor (45 с на команду, допуск 0,12 м, lease 2 с, геозона, скорости, latch при сбросе EKF, свежесть телеметрии) не менялись.
+
+Ход прогонов `sitl` в GitHub Actions (обязательно 10 случаев):
+
+| Коммит | Итог |
+| --- | --- |
+| `98e70a1` | Первый реальный отрыв модели Gazebo после расчёта тяги висения; затем потеря EV и сброс EKF |
+| `457b12f` | Впервые пройден `takeoff_land` |
+| `8bd1466`, `474bd42` | Пройдены все четыре миссии; падала потеря клиента |
+| `f0af720` | 6 из 10; `Battery unhealthy` после arming: `battery_simulator` перестал запускаться |
+| `70ad889` | Резервное пробуждение `battery_simulator` сработало (в журнале PX4 есть предупреждение); 7 из 10, урок 1 не прошёл по рубрике посадки |
+| `a67dae8` | 9 из 10; урок 2 не прошёл по рубрике взлёта |
+| `997c40b` | Сбор тестов сломан моей правкой (параметризация `test_mission`), исправлено в `850930d` |
+| `850930d` | 6 из 10; взлёт из угла после `find_marker`: на подъёме пропали все метки, `POSITION_INVALID` |
+| `a8e2ac9` (кластеры углов) | 9 из 10; урок 3 не прошёл: запись попытки отбрасывала наблюдения меток старше 0,1 с |
+| `479ed8c` | 4 прошли; взлёт из угла в тесте потери клиента не уложился в 45 с (`TIMEOUT`): EKF дошёл до 0,8 м примерно за 16 с симуляции при RTF около 0,4 |
+| `19f7453` | 8 прошли, включая потерю клиента со взлётом из угла; урок 2 не стартовал: после урока 1 аппарат сел в (0,034, −0,035) м, и метка 0,12 м в центре не была видна целиком |
+| `a62508c` (кластер в центре) | 7 прошли; урок 1: сразу после arming на земле прервался поток EV (около 250 мс), EKF сбросил позицию, `POSITION_INVALID` |
+| `856faa8` (ULog с момента загрузки) | Не запущен: GitHub Actions отказал в запуске заданий из‑за ограничения оплаты или лимита расходов аккаунта |
+
+| `34795ef` (тот же коммит, ручной запуск 48695732031 после временного открытия репозитория) | **10 из 10 прошли** за 7 мин 50 с, job `sitl` и `unit` — success: https://github.com/bulanlab/zymyr/actions/runs/48695732031/job/149784436842 |
+
+| `3f93fb2` (контрольный, только документация) | 4 прошли; потеря клиента: после посадки в углу PnP отклонял каждый кадр с метками 1 и 32, фиксации не было |
+
+| `4ef0c8b` (запасное решение PnP) | **10 из 10 трижды подряд**: push-прогон 48730450688 (job 149798207579, затем перезапуск 149806523869) и pull_request-прогон 48730457466 (job 149798230260). Blockly и Raspberry Pi — success |
+
+Итог: все 10 обязательных SITL-случаев прошли в настоящем PX4/Gazebo в GitHub Actions четыре раза: один раз на `34795ef` и три раза подряд на `4ef0c8b`. Это четыре миссии, потеря клиента, цель вне геозоны, отсутствующая метка и уроки 1–3. Единственный сбой между ними (контрольный прогон `3f93fb2`) разобран и исправлен в `4ef0c8b`. Локально: 222 passed, 4 skipped (`pytest -m 'not sitl'`, Python 3.12). Это результаты симулятора, а не приёмка аппарата.

@@ -28,6 +28,13 @@ class WorldTests(unittest.TestCase):
             config.write_text(json.dumps(dict(markers=[dict(id=0,x=0,y=0,size=.3)])))
             for _ in range(2):generate(root,root/'out',config)
             self.assertEqual(len(ET.parse(model).findall('.//sensor[@name="down"]')),1)
+            # RGB: Gazebo's L8 output was not decodable by ArUco in real SITL (run 27ff393).
+            down=ET.parse(model).find('.//sensor[@name="down"]')
+            self.assertEqual(down.findtext('camera/image/format'),'R8G8B8')
+            self.assertEqual((down.findtext('camera/image/width'),down.findtext('camera/image/height'),
+                              down.findtext('camera/horizontal_fov'),down.findtext('update_rate')),('640','480','1.6','15'))
+            # 15 Hz (67 ms) stays well inside EKF2's 200 ms external-vision timeout while
+            # halving CPU-only rendering and image traffic that set the real-time factor.
             world=ET.parse(root/'out/cage.sdf')
             self.assertEqual(world.findtext("world/scene/shadows"), "false")
             self.assertEqual(world.findtext("world/light/cast_shadows"), "false")

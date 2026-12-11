@@ -10,6 +10,7 @@ export GZ_IP=127.0.0.1 ROS_LOCALHOST_ONLY=1 ZYMYR_SITL=1
 export PYTHONPATH="/opt/zymyr/sdk/python:/opt/zymyr:${PYTHONPATH:-}"
 export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
 export XDG_RUNTIME_DIR=/tmp/zymyr-runtime
+mkdir -p "$XDG_RUNTIME_DIR" /opt/zymyr/logs
 export ZYMYR_TOKEN="${ZYMYR_TOKEN:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}"
 # SITL-only profile: no physical RC; never copy this setting onto a drone.
 export PX4_PARAM_COM_RC_IN_MODE=4 PX4_PARAM_COM_OF_LOSS_T=0.5 PX4_PARAM_COM_OBL_RC_ACT=4
@@ -17,7 +18,22 @@ export PX4_PARAM_EKF2_OF_CTRL=1 PX4_PARAM_EKF2_RNG_CTRL=2 PX4_PARAM_EKF2_EV_CTRL
 # Indoor vision reference: stable ArUco vertical pose anchors height; GNSS is unavailable.
 export PX4_PARAM_EKF2_HGT_REF=3 PX4_PARAM_EKF2_GPS_CTRL=0
 export PX4_PARAM_MPC_XY_VEL_MAX=0.5 PX4_PARAM_MPC_Z_VEL_MAX_UP=0.5 PX4_PARAM_MPC_Z_VEL_MAX_DN=0.4
-mkdir -p "$XDG_RUNTIME_DIR" /opt/zymyr/logs
+# SITL model calibration, not a limit: hover thrust for the simulated x500_flow
+# (frame, flow, rangefinder, ZYMYR camera) from its model files. The generic 0.60
+# default plus on-ground hover-thrust learning kept takeoff below lift-off thrust
+# for the whole unchanged command deadline at CI real-time factors.
+hover_thrust=$(python3 /opt/zymyr/tools/sitl_hover_thrust.py \
+    --models /opt/px4/Tools/simulation/gz/models --model x500_flow \
+    --airframe /opt/px4/build/px4_sitl_default/etc/init.d-posix/airframes/4001_gz_x500 \
+    --world /opt/zymyr/sim/worlds/cage.sdf --report /opt/zymyr/logs/hover-thrust.json) || {
+    echo "Cannot derive SITL hover thrust from the vehicle model" >&2
+    exit 1
+}
+export PX4_PARAM_MPC_THR_HOVER="$hover_thrust" PX4_PARAM_MPC_USE_HTE=0
+# SITL only: log from boot instead of starting a full ULog at every arming. The start-up
+# burst coincided with external-vision gaps right after arming (EKF reset, POSITION_INVALID,
+# run on a62508c). Logging content and flight checks are unchanged.
+export PX4_PARAM_SDLOG_MODE=2
 chmod 700 "$XDG_RUNTIME_DIR"
 # Fail before starting flight processes when CLI discovery is incomplete.
 {
@@ -54,6 +70,8 @@ cleanup() {
     python3 /opt/zymyr/tools/collect_sitl_logs.py > /opt/zymyr/logs/collection.log 2>&1 || {
         echo "Flight log export failed; inspect collection.log" >&2
     }
+    # Read-only flight timeline for CI logs; never affects the verdict.
+    timeout 60 /opt/px4-build-env/bin/python /opt/zymyr/tools/ulog_digest.py >&2 || true
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -136,7 +154,11 @@ if ((status != 0)); then
         > /opt/zymyr/logs/startup-diagnostics.log 2>&1 || true
     for log in /opt/zymyr/logs/*.log; do
         echo "$log" >&2
-        tail -n 60 "$log" >&2
+        if [[ "$log" == */startup-diagnostics.log ]]; then
+            head -c 200000 "$log" >&2
+        else
+            tail -n 60 "$log" >&2
+        fi
     done
 fi
 exit "$status"

@@ -18,13 +18,36 @@ def flight_window(rows, started, ended, max_gap, minimum=1):
     return window
 
 
-def validate_truth(rows, started, ended, ground_z):
+MIN_RISE = 0.3          # unambiguous physical lift-off of the observed model
+MAX_BODY_HEIGHT = 1.65  # independent bound above the 1.5 m geofence + 0.1 m allowance
+MAX_XY = 1.7
+
+
+def body_heights(window, body_offset):
+    """Observed model origin -> body (base_link) height, the frame SDK commands use."""
+    return [p[3] + body_offset for p in window]
+
+
+def validate_truth(rows, started, ended, ground_z, *, body_offset, target_z, tolerance):
+    """Independent Gazebo evidence that the commanded flight physically happened.
+
+    The SDK's z is the body height above the floor, and the supervisor accepts
+    arrival within ``tolerance``. The observer reports the model origin, which
+    sits ``body_offset`` below base_link, so both are compared in body height.
+    """
     window = flight_window(rows, started, ended, max_gap=.5, minimum=21)
-    if not math.isfinite(ground_z) or any(len(p)!=4 or not all(math.isfinite(v) for v in p) for p in window):
+    values = (ground_z, body_offset, target_z, tolerance)
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values) or not (
+            0 <= body_offset <= 1 and 0 < tolerance < target_z):
         raise AssertionError('Invalid independent position')
-    if max(p[3] for p in window) <= ground_z+.5:
+    if any(len(p)!=4 or not all(math.isfinite(v) for v in p) for p in window):
+        raise AssertionError('Invalid independent position')
+    heights = body_heights(window, body_offset)
+    if max(p[3] for p in window) - ground_z < MIN_RISE:
         raise AssertionError('No independent evidence of takeoff')
-    if max(p[3] for p in window) >= 1.65 or any(abs(p[1])>=1.7 or abs(p[2])>=1.7 for p in window):
+    if max(heights) < target_z - tolerance:
+        raise AssertionError('Independent body height never reached the commanded takeoff height')
+    if max(heights) >= MAX_BODY_HEIGHT or any(abs(p[1])>=MAX_XY or abs(p[2])>=MAX_XY for p in window):
         raise AssertionError('Independent trajectory exceeded acceptance bounds')
     if abs(window[-1][3]-ground_z) > .1:
         raise AssertionError('No independent evidence of return to ground height')

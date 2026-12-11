@@ -6,8 +6,9 @@ import time
 import cv2
 import numpy as np
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image, CameraInfo
 from std_msgs.msg import String
 from px4_msgs.msg import VehicleOdometry
@@ -35,8 +36,30 @@ class VisionNode(Node):
         self.last_stamp=0
         self.out=self.create_publisher(String,"/zymyr/vision",10)
         self.odom=self.create_publisher(VehicleOdometry,topic("in","vehicle_visual_odometry",VehicleOdometry),10)
-        self.create_subscription(CameraInfo,"/zymyr/down/camera_info",self.info,qos_profile_sensor_data)
-        self.create_subscription(Image,"/zymyr/down/image",self.image,qos_profile_sensor_data)
+        # Reliable, shallow queue: ~0.9 MB RGB frames are split into many DDS
+        # fragments; best effort drops a whole frame when one fragment is lost
+        # under CI load. The 0.3 s age gate below still discards late frames.
+        frames=QoSProfile(depth=2,reliability=ReliabilityPolicy.RELIABLE,history=HistoryPolicy.KEEP_LAST)
+        self.create_subscription(CameraInfo,"/zymyr/down/camera_info",self.info,frames)
+        self.create_subscription(Image,"/zymyr/down/image",self.image,frames)
+        # Read-only counters, logged once per wall second; they never gate a pose.
+        self.reset_stats()
+        self.create_timer(1.0,self.report,clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    def report(self):
+        stats=dict(self.stats,ids={str(k):v for k,v in self.stats["ids"].items()})
+        stamps=stats.pop("stamps")
+        gaps=[b-a for a,b in zip(stamps,stamps[1:])]
+        stats.update(sim_span=round((stamps[-1]-stamps[0])/1e9,3) if len(stamps)>1 else 0.,
+                     sim_gap_max=round(max(gaps)/1e9,3) if gaps else None,
+                     proc_ms_avg=round(sum(stats["proc_ms"])/len(stats["proc_ms"]),1) if stats["proc_ms"] else None,
+                     proc_ms_max=round(max(stats["proc_ms"]),1) if stats["proc_ms"] else None)
+        stats.pop("proc_ms")
+        print(json.dumps(dict(event="vision_stats",**stats)),flush=True)
+        self.reset_stats()
+
+    def reset_stats(self):
+        self.stats=dict(frames=0,stale=0,max_age=0.,no_marker=0,pnp_rejected=0,published=0,ids={},stamps=[],proc_ms=[])
 
     def info(self,msg):
         self.matrix=np.array(msg.k).reshape(3,3)
@@ -46,7 +69,13 @@ class VisionNode(Node):
         if self.matrix is None:return
         stamp=msg.header.stamp.sec*1_000_000_000+msg.header.stamp.nanosec
         age=(self.get_clock().now().nanoseconds-stamp)/1e9
-        if stamp<=self.last_stamp or not 0<=age<=0.3:return
+        self.stats["frames"]+=1
+        self.stats["stamps"].append(stamp)
+        started=time.perf_counter()
+        self.stats["max_age"]=max(self.stats["max_age"],round(age,3))
+        if stamp<=self.last_stamp or not 0<=age<=0.3:
+            self.stats["stale"]+=1
+            return
         self.last_stamp=stamp
         channels={"rgb8":3,"bgr8":3,"mono8":1}.get(msg.encoding)
         if not channels:return
@@ -56,7 +85,13 @@ class VisionNode(Node):
             frame=cv2.cvtColor(frame,cv2.COLOR_RGB2GRAY if msg.encoding=="rgb8" else cv2.COLOR_BGR2GRAY)
         else:frame=frame[:,:,0]
         pose=self.detector.process(frame,self.matrix,self.distortion)
-        if pose is None:return
+        for marker_id in self.detector.last_ids:
+            self.stats["ids"][marker_id]=self.stats["ids"].get(marker_id,0)+1
+        self.stats["proc_ms"].append((time.perf_counter()-started)*1000)
+        if pose is None:
+            self.stats["no_marker" if not self.detector.last_ids else "pnp_rejected"]+=1
+            return
+        self.stats["published"]+=1
         markers=[dict(id=i,x=self.detector.markers[i]["x"],y=self.detector.markers[i]["y"]) for i in pose["ids"]]
         self.out.publish(String(data=json.dumps(dict(position=pose["position"].tolist(),yaw=pose["yaw"],
                                       age=age,markers=markers,reprojection_error=pose["reprojection_error"]))))

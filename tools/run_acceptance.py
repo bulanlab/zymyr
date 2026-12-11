@@ -131,9 +131,10 @@ def main():
             report['commands'].append(command)
             report['stage'] = name
             (destination/'result.json').write_text(json.dumps(report,indent=2))
-            # Total stage budgets leave room inside the 60-minute Actions job
-            # for startup and artifact upload; no flight acceptance is skipped.
-            timeout = min({'build': 2400, 'sitl': 900}.get(name, 120),
+            # Total stage budgets leave room inside the Actions job for startup and
+            # artifact upload; no flight acceptance is skipped. Ten real missions at
+            # CPU-only real-time factors of 0.15-0.3 need ~15-25 minutes.
+            timeout = min({'build': 2400, 'sitl': 2400}.get(name, 120),
                           deadline-time.monotonic())
             if timeout <= 0:
                 raise RuntimeError('Overall acceptance time budget exhausted before '+name)

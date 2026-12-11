@@ -250,6 +250,11 @@ class Supervisor:
                         self.reason = "CONTROL_LOST"
                         return
                     if self.command and now-self.command["start"] > self.limits.command_timeout:
+                        # Diagnostic only: what kept the arrival check from passing.
+                        self.event("command_deadline", position=[round(v, 3) for v in t.xyz],
+                                   yaw=round(t.yaw, 3), commanded_yaw=round(self.yaw, 3),
+                                   target=list(self.command["target"]), airborne_seen=self.airborne_seen,
+                                   landed=t.landed)
                         raise FlightError("TIMEOUT", "Command deadline exceeded")
                 except FlightError as exc:
                     self.stop(exc.code)
