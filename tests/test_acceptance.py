@@ -42,3 +42,77 @@ def test_failed_command_retains_log(tmp_path):
     with pytest.raises(RuntimeError):
         run_stage([sys.executable,'-c','print("diagnostic");raise SystemExit(7)'],path)
     assert 'diagnostic' in path.read_text()
+
+
+def test_stage_output_is_streamed_and_preserved(tmp_path, capsys):
+    import sys
+    path=tmp_path/'stream.log'
+    run_stage([sys.executable, '-c',
+               'import sys;print("stdout");print("stderr", file=sys.stderr)'], path)
+    assert 'stdout' in capsys.readouterr().out
+    assert 'stdout' in path.read_text() and 'stderr' in path.read_text()
+
+
+def test_hung_stage_times_out_and_keeps_partial_evidence(tmp_path):
+    import sys
+    import time
+    path=tmp_path/'hung.log'
+    started=time.monotonic()
+    with pytest.raises(RuntimeError, match='exceeded'):
+        run_stage([sys.executable, '-u', '-c',
+                   'import time;print("started");time.sleep(60)'], path, timeout=.5)
+    assert time.monotonic()-started < 8
+    assert 'started' in path.read_text()
+
+
+def test_acceptance_scopes_collection_to_flight_suites(tmp_path, monkeypatch):
+    import json
+    import sys
+    from tools import run_acceptance as runner
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    monkeypatch.setattr(runner.platform, 'system', lambda: 'Linux')
+    monkeypatch.setattr(runner.platform, 'machine', lambda: 'x86_64')
+    monkeypatch.setattr(sys, 'argv', ['run_acceptance', '--skip-build'])
+    for name in ('compose.yaml', 'pytest.ini', '.dockerignore'):
+        (tmp_path/name).write_text('')
+    calls=[]
+    def stage(command, output, **kwargs):
+        calls.append(command)
+        if output.stem == 'sitl':
+            source, _, _ = evidence(output.parent/'sim')
+            assert source.exists()
+    monkeypatch.setattr(runner, 'run_stage', stage)
+    assert runner.main() == 0
+    command=calls[-1]
+    start=command.index('pytest')+1
+    assert command[start:start+2] == ['sim/checks', 'lessons']
+    assert '-x' in command and '--capture=tee-sys' in command
+    report=json.loads(next(tmp_path.rglob('result.json')).read_text())
+    assert report['tests'] == 10
+    assert report['status'] == 'automated_checks_passed'
+
+
+def test_overall_deadline_preserves_failed_report(tmp_path, monkeypatch):
+    import json
+    import sys
+    from tools import run_acceptance as runner
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    monkeypatch.setattr(runner.platform, 'system', lambda: 'Linux')
+    monkeypatch.setattr(runner.platform, 'machine', lambda: 'x86_64')
+    monkeypatch.setattr(sys, 'argv', ['run_acceptance'])
+    for name in ('compose.yaml', 'pytest.ini', '.dockerignore'):
+        (tmp_path/name).write_text('')
+    now=[0.]
+    monkeypatch.setattr(runner.time, 'monotonic', lambda: now[0])
+    calls=[]
+    def stage(command, output, *, timeout):
+        calls.append((output.stem, timeout))
+        # Model elapsed time outside the subprocess as well as inside it.
+        now[0] += 1100
+    monkeypatch.setattr(runner, 'run_stage', stage)
+    assert runner.main() == 1
+    assert [name for name, _ in calls] == ['docker-version', 'compose-version', 'configuration']
+    report=json.loads(next(tmp_path.rglob('result.json')).read_text())
+    assert report['status'] == 'failed'
+    assert report['tests'] is None
+    assert 'Overall acceptance time budget' in report['error']

@@ -250,6 +250,11 @@ class Supervisor:
                         self.reason = "CONTROL_LOST"
                         return
                     if self.command and now-self.command["start"] > self.limits.command_timeout:
+                        # Diagnostic only: what kept the arrival check from passing.
+                        self.event("command_deadline", position=[round(v, 3) for v in t.xyz],
+                                   yaw=round(t.yaw, 3), commanded_yaw=round(self.yaw, 3),
+                                   target=list(self.command["target"]), airborne_seen=self.airborne_seen,
+                                   landed=t.landed)
                         raise FlightError("TIMEOUT", "Command deadline exceeded")
                 except FlightError as exc:
                     self.stop(exc.code)
@@ -284,11 +289,15 @@ class Supervisor:
     def status(self):
         with self.lock:
             t = self.backend.telemetry()
-            return dict(state=self.state, latched=self.latched, reason=self.reason,
+            result = dict(state=self.state, latched=self.latched, reason=self.reason,
                         position=dict(x=t.xyz[0], y=t.xyz[1], z=t.xyz[2], yaw=t.yaw),
                         telemetry_fresh=self.clock()-t.received <= self.limits.telemetry_age,
                         position_valid=t.valid, battery=t.battery, landed=t.landed,
                         armed=t.armed, command=dict(self.command) if self.command else None)
+            diagnostics = getattr(self.backend, "diagnostics", None)
+            if diagnostics is not None:
+                result["diagnostics"] = diagnostics()
+            return result
 
     def result(self, session, command_id):
         with self.lock:

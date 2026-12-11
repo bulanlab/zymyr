@@ -112,3 +112,121 @@ Fix candidate: add /usr/share/gz to GZ_CONFIG_PATH after ROS setup, preserving e
 Прогон 20261120T074047Z-5e187cd2 (b11ad79): мир zymyr_cage и scene/info успешно созданы, IMU и OpticalFlowSystem загружены. world-discovery.log выявил точную причину недоступности проверки: системный gz-transport-service 13.7.0 завершался с undefined symbol Node::ResolveServiceTypes из-за смешения системных и ROS vendor библиотек. PX4 ещё не запускался, полётов нет.
 
 Исправление: gz и PX4 запускаются дочерними процессами без ROS LD_LIBRARY_PATH; gz использует только системный каталог конфигурации. ROS-процессы сохраняют своё окружение. Сборка и старт теперь проверяют загрузку символов транспортной утилиты через LD_BIND_NOW. Три локальных теста проверяют изоляцию окружения, сохранение настроек симуляции и передачу кода ошибки. Реальная проверка библиотек и полётов ожидает Linux CI.
+
+## PX4 startup and initial attitude alignment, 20 November 2026
+
+Run 44701480605 on 6c0176f: the first attempt was interrupted by runner shutdown (143). The second attempt built and started Gazebo/PX4 and produced a real ULog, but readiness timed out before flight tests. Evidence archive SHA256: 0037f957ab2e7f8fa19ac212847eb16e280145c2c1b76ce46d495c70a07814d3. Initial tilt/yaw alignment and optical flow appear in the ULog; heading_good_for_control was true for only about 0.06 s and then false on the ground.
+
+Pinned PX4 EKF2.cpp assigns heading_good_for_control from isYawFinalAlignComplete(); EKF/ekf.h requires in-flight magnetometer alignment when using magnetic heading. It is therefore the wrong pre-takeoff gate. The bridge now requires fresh EstimatorStatusFlags with initial tilt/yaw alignment, valid finite local position/heading, and no detected estimator reset. Existing freshness, flight limits and PX4 arming checks remain enforced. Per-channel readiness diagnostics expose missing publishers, stale reception and executor health.
+
+Local Python 3.12: 145 passed, 4 skipped before the attitude fix; 27 targeted readiness/safety tests passed after the fix. Linux flight acceptance remains pending. No successful flight or completed product is claimed.
+
+
+## Review of Linux run 44749866871, 28 November 2026
+
+Run 09022cb built Docker and printed SITL ready: all five required channels had publishers and fresh data, valid position, initial attitude alignment, and battery 0.9998. This proves startup readiness, not successful flight.
+
+Pytest failed during collection: ordinary tests imported image and a source-tree ROS path absent from the runtime image. Marker filtering occurs after imports. Acceptance now explicitly collects sim/checks and lessons (all ten mandatory cases); the JUnit gate continues rejecting missing/skipped/failed cases. A regression test verifies the scoped command and ten-case report. Linux rerun remains required.
+
+
+## Independent pose transport and rendering workload, 3 December 2026
+
+Run 46937699182 (316095e) built successfully, then failed the first flight case before takeoff. PX4 local position remained valid, while low-rate battery/land/estimator channels exceeded the one-second wall-clock freshness gate. This coincided with simulation time advancing much more slowly than wall time. No safety threshold was relaxed.
+
+The independent observer also had no accepted poses. Gazebo SceneBroadcaster fills Pose.name, but the Jazzy ros_gz TransformStamped converter reads child_frame_id from each pose header. The generated x500_flow model now has a PosePublisher configured for only the model pose, supplying frame headers and simulation timestamps; the bridge consumes its /model/x500_flow_0/pose channel. Ground truth remains independent of PX4 and is never fed into the controller.
+
+The optional GStreamer H.264 encoder was removed from the generated world; the ROS camera and optical-flow sensor remain enabled at their existing resolution and rate. Generated cage/tag visuals do not cast shadows. These reduce unused rendering work; an improvement in real-time performance must be measured in CI.
+
+References: https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/src/convert/geometry_msgs.cpp and https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/pose_publisher/PosePublisher.cc . Full SITL acceptance, hardware and classroom pilot remain unconfirmed.
+
+Local regression check, 3 December 2026: 157 passed, 4 SITL-dependent modules skipped in 44.78 seconds. JUnit: artifacts/local-tests.xml. This does not establish real-flight acceptance. GitHub run 46960012207 unit tests and strict documentation build passed; SITL is still in progress at this update.
+
+Run 46960012207 finished unsuccessfully before flight collection. Artifact 15654336073 (SHA256 a68302937020df35f6cee72651c13dc380bf07a2346d328618b5354317170ad6) contains a 14.736-second PX4 ULog; position/estimator messages did not appear within the readiness deadline. Blockly and Pi package workflows passed. No flight case passed.
+
+Floor rendering follow-up: batch non-colliding decorative boxes into three OBJ visuals by material. Preserve all six faces, coordinates, colors and normals; cage collisions and camera/sensor rates remain unchanged. Five targeted tests passed, including bounds and outward winding checks. Performance and real rendering remain pending Linux SITL verification.
+
+Startup diagnosis follow-up, 3 December 2026: push run 47073734362 was cancelled; PR run 47073743656 completed with a readiness failure before any flight. Unit/docs, Blockly and Pi payload passed. Floor batching did not establish healthy telemetry; position and estimator channels still had no received sample. Add bounded, read-only Gazebo IMU/stats/model-pose and PX4 uORB/module snapshots before cleanup on failure. Add OBJ material files to resolve missing-material warnings. Seven targeted world/environment/log-export tests and shell syntax checks passed. No relaxation of readiness or flight limits.
+
+4 December 2026: PR run 47174974729 on afa7100 failed at takeoff_land readiness. Its read-only snapshots confirm zero IMU data gaps, a running EKF with valid attitude/local position and optical-flow fusion; this is no longer evidence of absent sensors. Gazebo stats advanced from 29.972 to 30.476 simulation seconds while real time advanced from 138.012744660 to 140.770429882 seconds (0.183 average real-time factor). Slow state channels exceed the unchanged one-second wall-clock freshness limit. Disable global scene and directional-light shadow maps, previously still active despite disabling decorative shadow casting. Five targeted world/environment tests passed. Camera rates/resolution, physics, watchdogs and freshness limits are unchanged. Performance improvement and all ten flight cases remain unverified until the next Linux run.
+
+CI build bottleneck, 4 December 2026: run 47296289706 reached image export but exceeded the 2400-second build deadline before simulator execution. Its failure does not test the shadow change. CI now builds the current checkout with Buildx/GitHub layer caching, loads the explicit local Compose image tag, and then invokes the existing acceptance runner with --skip-build. Nothing is published to a registry; all ten flight cases and the 900-second flight-stage limit remain required. The first cold build may still take tens of minutes; cache speedup is unverified until populated and reused.
+
+
+## Hosted runner storage and raw IMU startup, 7 December 2026
+
+Run 47331294057 on f3f0c5 failed importing the built image with `no space left on device`; no flight tests ran. Removing unused SDKs and tool caches only on the disposable GitHub-hosted SITL runner resolved this: run 47646606136 on ad5fdb1 completed image build/load and simulator startup. Unit/docs, Blockly and Pi payload passed. SITL still failed readiness before flight collection. Artifact 15987747493 SHA256: 564c4f25e8ce0e73a7947e8c6b4c12c94e3d35fad096e92d53c22fbc24a56485.
+
+The artifact contains current raw sensor_accel and sensor_gyro samples, but vehicle_imu was never published, selected sensor IDs stayed zero, and EKF update count remained zero. This differs from the earlier run with a working EKF and stale low-rate channels; neither failure proves flight acceptance.
+
+Candidate 31ab3f4 adds a bounded startup gate before PX4 consumers: two advancing nonzero raw accel/gyro timestamps with populated device IDs must be observed. The pinned upstream startup script is copied with one checked insertion point; original source and arming/freshness/flight limits remain unchanged. The gate addresses a suspected clock/sensor startup race, not a confirmed root cause. Four dedicated gate tests and 22 combined startup/world/acceptance tests passed locally. Real PX4 verification: https://github.com/bulanlab/zymyr/actions/runs/47688925994 (pending at this update).
+
+
+Run 47688925994 exposed a missing PX4 resource directory when using the custom startup script. Commit a161db1 supplies the explicit compiled etc directory. Run 47690208726 then built successfully, observed advancing raw IMU, and reached healthy aligned estimator/position readiness. The first takeoff was refused with STALE_TELEMETRY 18 ms after command start: land-detection data was already 0.989 seconds old at preflight. No successful flight is claimed. Artifact 16005143563 SHA256: 089e6d465c7209a4f22827bcfaf3848fa8511a92f93a7960a5d0558114a11edf. Unit/docs, Blockly and Pi payload passed.
+
+The next candidate uses a custom SITL-only PX4 publication profile: Commander, LandDetector and EKF status publish their current state every 50 ms of simulation time, and four slow DDS status channels allow 20 Hz. This addresses low-rate native publication under slow simulation without replaying cached messages or changing wall-clock freshness, arming, estimator, or flight limits. The patch validates every pinned-source anchor before any write; unsupported source layouts fail the build. Its manifest is saved in build-manifest/sitl-telemetry-profile.json. This is not stock PX4 hardware validation; the hardware telemetry contract remains open. All ten real flight cases remain required.
+
+
+## Native publication result and missing ground station
+
+Run 47824351364 on 35cd476 compiled and loaded the custom PX4 profile. Healthy telemetry was reached; the first takeoff remained active for the full unchanged 45-second command deadline without STALE_TELEMETRY. PX4 repeatedly refused arming with `Preflight Fail: No connection to the GCS`; the supervisor then requested landing with TIMEOUT. No flight passed. Artifact 16065034794 SHA256: 8bbff6b1eb5343eb6d1383de53e9170fbdece091f12d88b0c40f77770ce84ee6. Code checks: 162 passed, 4 separate SITL modules skipped; strict docs, Blockly and Pi payload passed.
+
+The next candidate supplies the missing headless ground monitor on the pinned PX4 GCS MAVLink channel (loopback UDP 14550). It receives genuine PX4 status and warnings, checks that the mission service and its PX4 executor respond, and advertises its GCS heartbeat from that same loop. It sends no arming, parameter or flight commands. Missing/wrong autopilot identity, stopped receive traffic, missing autopilot heartbeat, or a failed service stop the monitor; it is a required process whose exit fails the test run. Existing PX4 arming/data-link-loss checks are preserved. This is automated SITL infrastructure, not a hardware operator station or manual takeover validation.
+
+Local validation: 21 ground-monitor/raw-IMU/readiness tests passed on Python 3.12; shell syntax and whitespace checks passed. A separate real pymavlink 2.4.50 UDP round trip verified GCS identity and cessation after a deliberate service failure. The peer in that protocol test was a test sender, not PX4; Linux SITL acceptance remains required. The image already contains pymavlink 2.4.50 in its recorded PX4 environment; no dependency or compiler change is needed.
+
+Protocol reference: https://mavlink.io/en/services/heartbeat.html . In particular, heartbeat must stop when the sending component is faulted; it is not sent by an independent keepalive thread.
+
+
+Run 48023315442 on dec557c: image build, 174 unit tests (four separate SITL modules skipped), strict docs, Blockly and Pi payload passed. The GCS monitor established the connection: PX4 reports Ready for takeoff and Armed by external command. After 2.397 wall seconds the supervisor aborted the first takeoff with STALE_TELEMETRY and requested landing. Independent Gazebo height stayed at ground level; arming is not takeoff acceptance. Artifact 16150822495 SHA256: 499a8542a1a2c09100a9d2b64e0b6d191dfdff2e6bbab0609c52409efbbf42ad.
+
+ULog contains continuing estimator/position messages through 17.596 simulation seconds, but its last battery_status is 15.252 seconds, exactly the arm transition; this alone does not establish the reason for stopped reception. Add timestamped per-channel diagnostics to the existing ground monitor and native battery/status/land snapshots to failure collection. These are read-only observations; no safety or publication behavior changes in this diagnostic candidate.
+
+
+## Ground map acquisition before arming, 8 December 2026
+
+Diagnostic run 48088775858 on 3694232 passed image build, 174 unit tests (four separate SITL modules skipped), strict docs, Blockly and Pi payload. It did not reproduce the earlier battery freshness failure. First takeoff instead aborted after 35.048 wall seconds with POSITION_INVALID. PX4 accepted arming and reported takeoff; independent Gazebo model height rose only 0.115 m above its initial level, not the required mission height. No flight case passed. Artifact 16181712266 SHA256: 1320a4a765f661e2151fb0e3bad2fa4723ba01c5e43585b51bc2712120b152ed.
+
+ULog shows cs_ev_pos first becoming true at 29.212 simulation seconds, simultaneously with xy_reset_counter changing from 2 to 3; xy/z validity and tilt/yaw alignment stayed true. Camera map observations first appear immediately before this reset. The active-flight reset latch therefore correctly rejected the position-frame change. The prior STALE_TELEMETRY failure remains intermittent/unresolved, not fixed by diagnostic logging.
+
+The configured 0.30 m central tag cannot fit the camera vertical field of view at the grounded x500 camera height (about 0.12 m above the tag). Change only launch tag 0 to 0.12 m; other tags remain 0.30 m. The shared map file feeds both generated floor geometry and localization scale. SITL readiness now requires fresh map observations and actual PX4 external-position fusion with unchanged reset counters for two wall seconds before dispatching tests. Missing observations/fusion or any reset restarts the wait; active-flight reset rejection and all freshness/flight limits remain unchanged. This deliberately makes preflight stricter.
+
+Projected-pixel tests using the configured tag and camera intrinsics detect tag 0 from ground through 1.4 m camera height and demonstrate clipping of the old tag on the ground. These are synthetic camera geometry checks, not Gazebo rendering or hardware proof. Twenty-three targeted vision/readiness tests passed locally. Real rendering, stable ground fusion and all ten flight cases still require the next Linux run. Existing printed maps must not be reused at the wrong scale: regenerate tag 0 from config/markers.json (black tag edge 120 mm, quiet margin additional). Hardware field of view and mounting height require separate validation.
+
+
+## SITL flight command versus Gazebo motion, 9 December 2026
+
+Run 48245126588 on cf6df1c built the image and passed unit/docs, Blockly, and Pi payload checks. The first real-SITL case still failed: after the stricter preflight acquired external-vision fusion with stable counters, PX4 armed and later reported takeoff, but the independent Gazebo model pose stayed at z=-0.0130001846 for all 552 mission samples. The command timed out after 45.007 wall seconds; there was no accepted flight. Artifact 16255379293 SHA256: 041891020cea653e783fba6cf302b6dbf1ca3138ce5b2335b9d2d644830288b6. PX4 ULog shows an offboard z target of -0.8 m, local position descending in NED to about -0.5 m, and motor outputs rising to about 0.71. Gazebo logs show four motor plugins listening on x500_flow_0/command/motor_speed. These facts do not establish that the physical model moved; PX4's internal height and external Gazebo model pose disagree.
+
+The next diagnostic adds bounded Gazebo motor-command and world-pose snapshots on failure. Do not substitute PX4 internal position for independent motion or relax the 45-second command deadline. Determine whether motor commands reach Gazebo, whether the base link moves while model pose remains static, and whether the vehicle has an unintended physical constraint.
+
+## Доведение SITL, 10 декабря 2026 (ветка claude/sitl-completion)
+
+Продолжение работы Codex из PR #1 (`47b9b5b`) в отдельной ветке; ветка Codex не менялась. Причины сбоев, изменения и что не переносится на аппарат: `docs/SITL_COMPLETION.ru.md`. Ограничения supervisor (45 с на команду, допуск 0,12 м, lease 2 с, геозона, скорости, latch при сбросе EKF, свежесть телеметрии) не менялись.
+
+Ход прогонов `sitl` в GitHub Actions (обязательно 10 случаев):
+
+| Коммит | Итог |
+| --- | --- |
+| `98e70a1` | Первый реальный отрыв модели Gazebo после расчёта тяги висения; затем потеря EV и сброс EKF |
+| `457b12f` | Впервые пройден `takeoff_land` |
+| `8bd1466`, `474bd42` | Пройдены все четыре миссии; падала потеря клиента |
+| `f0af720` | 6 из 10; `Battery unhealthy` после arming: `battery_simulator` перестал запускаться |
+| `70ad889` | Резервное пробуждение `battery_simulator` сработало (в журнале PX4 есть предупреждение); 7 из 10, урок 1 не прошёл по рубрике посадки |
+| `a67dae8` | 9 из 10; урок 2 не прошёл по рубрике взлёта |
+| `997c40b` | Сбор тестов сломан моей правкой (параметризация `test_mission`), исправлено в `850930d` |
+| `850930d` | 6 из 10; взлёт из угла после `find_marker`: на подъёме пропали все метки, `POSITION_INVALID` |
+| `a8e2ac9` (кластеры углов) | 9 из 10; урок 3 не прошёл: запись попытки отбрасывала наблюдения меток старше 0,1 с |
+| `479ed8c` | 4 прошли; взлёт из угла в тесте потери клиента не уложился в 45 с (`TIMEOUT`): EKF дошёл до 0,8 м примерно за 16 с симуляции при RTF около 0,4 |
+| `19f7453` | 8 прошли, включая потерю клиента со взлётом из угла; урок 2 не стартовал: после урока 1 аппарат сел в (0,034, −0,035) м, и метка 0,12 м в центре не была видна целиком |
+| `a62508c` (кластер в центре) | 7 прошли; урок 1: сразу после arming на земле прервался поток EV (около 250 мс), EKF сбросил позицию, `POSITION_INVALID` |
+| `856faa8` (ULog с момента загрузки) | Не запущен: GitHub Actions отказал в запуске заданий из‑за ограничения оплаты или лимита расходов аккаунта |
+
+| `34795ef` (тот же коммит, ручной запуск 48695732031 после временного открытия репозитория) | **10 из 10 прошли** за 7 мин 50 с, job `sitl` и `unit` — success: https://github.com/bulanlab/zymyr/actions/runs/48695732031/job/149784436842 |
+
+| `3f93fb2` (контрольный, только документация) | 4 прошли; потеря клиента: после посадки в углу PnP отклонял каждый кадр с метками 1 и 32, фиксации не было |
+
+| `4ef0c8b` (запасное решение PnP) | **10 из 10 трижды подряд**: push-прогон 48730450688 (job 149798207579, затем перезапуск 149806523869) и pull_request-прогон 48730457466 (job 149798230260). Blockly и Raspberry Pi — success |
+
+Итог: все 10 обязательных SITL-случаев прошли в настоящем PX4/Gazebo в GitHub Actions четыре раза: один раз на `34795ef` и три раза подряд на `4ef0c8b`. Это четыре миссии, потеря клиента, цель вне геозоны, отсутствующая метка и уроки 1–3. Единственный сбой между ними (контрольный прогон `3f93fb2`) разобран и исправлен в `4ef0c8b`. Локально: 222 passed, 4 skipped (`pytest -m 'not sitl'`, Python 3.12). Это результаты симулятора, а не приёмка аппарата.
+
+Прогон `bb92309` (merge PR #3 в ветку Codex): push-прогон 10/10 прошёл. В pull_request-прогоне 48738485366 упал первый тест `takeoff_land`: полёт успешен, но первая поза независимого наблюдателя пришла через 0,59 с после команды при пороге 0,5 с. Наблюдатель только что подписался на поток. Исправлено в `claude/sitl-observer-warmup`: перед полётом тест ждёт непрерывного потока поз (1,5 с без пропусков больше 0,25 с). Сама проверка покрытия 0,5 с не менялась.

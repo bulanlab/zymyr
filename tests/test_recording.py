@@ -38,10 +38,12 @@ def test_gap_and_capacity():
 
 def test_marker_age_filter():
     r=record()
-    for age in (-1,float('nan'),.2):r.observe(dict(id=1,age=age),.4)
+    for age in (-1,float('nan'),.6):r.observe(dict(id=1,age=age),.4)
     assert not r.markers
     r.observe(dict(id=1,age=.05),.4)
     assert abs(r.markers[0]['t']-.35)<1e-9
+    r.observe(dict(id=1,age=.3),1.)  # slow simulation: still stamped at the observation time
+    assert abs(r.markers[1]['t']-.7)<1e-9
 
 
 def test_export_excludes_credential_and_is_detached():
