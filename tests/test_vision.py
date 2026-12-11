@@ -107,3 +107,33 @@ class VisionTests(unittest.TestCase):
             self.assertAlmostEqual(pose["position"][0], camera[0], delta=.03)
             self.assertAlmostEqual(pose["position"][1], camera[1], delta=.03)
             self.assertAlmostEqual(pose["position"][2], height+.10, delta=.07)
+
+    def test_one_misplaced_marker_does_not_discard_the_frame(self):
+        # SITL run 48728679222: grounded at a corner, tag 1 plus a neighbour clipped at
+        # the image edge; the joint solve failed the 2.5 px check on every frame.
+        import json
+        from pathlib import Path
+        markers = json.loads((Path(__file__).resolve().parents[1]/"config/markers.json").read_text())["markers"]
+        good = next(m for m in markers if m["id"] == 1)
+        bad = dict(next(m for m in markers if m["id"] == 32))
+        focal = 320 / math.tan(1.6 / 2)
+        matrix = np.array([[focal,0.,320.],[0.,focal,240.],[0.,0.,1.]])
+        rotation = R_BODY_CAMERA.T
+        rvec, _ = cv2.Rodrigues(rotation)
+        camera = np.array([good["x"]-.02, good["y"]+.01, .3])
+        frame = np.full((480,640), 255, np.uint8)
+        detector = MapDetector([good, bad])
+        # Render the neighbour 3 cm away from where the map says it is.
+        for tag, shift in ((good, 0.), (bad, .03)):
+            source = generate_marker(detector.dictionary, tag["id"], 240)
+            placed = dict(tag, x=tag["x"]+shift)
+            pixels, _ = cv2.projectPoints(marker_corners(placed), rvec, -rotation @ camera, matrix, np.zeros(5))
+            transform = cv2.getPerspectiveTransform(np.float32([[0,0],[239,0],[239,239],[0,239]]),
+                                                    pixels.reshape(4,2).astype(np.float32))
+            frame = np.minimum(frame, cv2.warpPerspective(source, transform, (640,480),
+                                                          flags=cv2.INTER_LINEAR, borderValue=255))
+        pose = detector.process(frame, matrix, np.zeros(5))
+        self.assertIsNotNone(pose)
+        self.assertLessEqual(pose["reprojection_error"], 2.5)
+        self.assertAlmostEqual(pose["position"][0], camera[0], delta=.02)
+        self.assertAlmostEqual(pose["position"][1], camera[1], delta=.02)

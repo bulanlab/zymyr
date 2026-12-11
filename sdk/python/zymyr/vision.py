@@ -1,4 +1,5 @@
 """ArUco map localisation from images; never uses simulator ground truth."""
+import itertools
 import math
 import time
 import cv2
@@ -24,17 +25,25 @@ def solve_map(object_points, image_points, matrix, distortion, max_error=2.5):
     img=np.asarray(image_points,dtype=np.float64).reshape(-1,2)
     if len(obj)<4 or not np.isfinite(img).all():
         return None
-    try:
-        ok, rvec, tvec = cv2.solvePnP(obj,img,matrix,distortion,flags=cv2.SOLVEPNP_ITERATIVE)
-    except cv2.error:
-        return None
-    if not ok: return None
+    best=None
+    # ITERATIVE can settle in the wrong minimum for a few coplanar points seen almost
+    # head-on (a grounded camera over one small tag); IPPE solves the planar case
+    # directly. The lower reprojection error wins; the acceptance threshold is unchanged.
+    for flags in (cv2.SOLVEPNP_ITERATIVE, cv2.SOLVEPNP_IPPE):
+        try:
+            ok, rvec, tvec = cv2.solvePnP(obj,img,matrix,distortion,flags=flags)
+        except cv2.error:
+            continue
+        if not ok: continue
+        projected,_=cv2.projectPoints(obj,rvec,tvec,matrix,distortion)
+        error=float(np.sqrt(np.mean(np.sum((projected.reshape(-1,2)-img)**2,axis=1))))
+        if best is None or error<best[0]: best=(error,rvec,tvec)
+    if best is None: return None
+    error,rvec,tvec=best
     rotation,_=cv2.Rodrigues(rvec)
     camera_position=(-rotation.T @ tvec).ravel()
     body_rotation=rotation.T @ R_BODY_CAMERA.T
     position=camera_position-body_rotation @ T_BODY_CAMERA
-    projected,_=cv2.projectPoints(obj,rvec,tvec,matrix,distortion)
-    error=float(np.sqrt(np.mean(np.sum((projected.reshape(-1,2)-img)**2,axis=1))))
     camera_depth=(rotation @ obj.T+tvec)[2]
     if not np.isfinite(position).all() or position[2] <= 0 or np.min(camera_depth)<=0 or error>max_error:
         return None
@@ -62,8 +71,20 @@ class MapDetector:
                 seen.append(int(marker_id))
         if not seen: return None
         pose=solve_map(objects,pixels,matrix,distortion)
+        used=seen
+        if pose is None and len(seen)>1:
+            # One badly located marker (e.g. clipped at the image edge) must not discard
+            # the whole frame: retry without each marker in turn, then with single
+            # markers, keeping the largest subset that passes the same error threshold.
+            for size in sorted({len(seen)-1, 1}, reverse=True):  # bounded: O(markers) solves
+                for subset in itertools.combinations(range(len(seen)),size):
+                    candidate=solve_map([p for i in subset for p in objects[4*i:4*i+4]],
+                                        [p for i in subset for p in pixels[4*i:4*i+4]],matrix,distortion)
+                    if candidate is not None and (pose is None or candidate["reprojection_error"]<pose["reprojection_error"]):
+                        pose,used=candidate,[seen[i] for i in subset]
+                if pose is not None: break
         if pose is None: return None
-        pose["ids"]=seen
+        pose["ids"]=used
         return pose
 
 
