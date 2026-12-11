@@ -23,7 +23,7 @@ def assess(supervisor, lesson, language):
         supervisor.state == "LANDED" and not supervisor.command and not t.armed and t.landed and supervisor.reason == "LAND_REQUEST")
 
 
-def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=None, programs=True):
+def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=None, programs=True, photos=None):
     """Create the loopback API. ``programs`` enables sandboxed student Python;
     ``video`` is an object with latest()/stats() (see zymyr.video)."""
     if len(token) < 24:
@@ -69,9 +69,26 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
             self.end_headers()
             self.wfile.write(frame.data)
 
+        def photo_file(self, name):
+            if not self.master():
+                return self.respond(401, dict(code="AUTH", message="Invalid credential"))
+            item = photos.read(name) if photos is not None else None
+            if item is None:
+                return self.respond(404, dict(code="PHOTO_NOT_FOUND", message="Unknown photo"))
+            record, data = item
+            self.send_response(200)
+            self.send_header("Content-Type", record["mime"])
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self):
             if self.path == "/video/frame":
                 return self.video_frame()
+            if self.path.startswith("/photo/"):
+                return self.photo_file(self.path[len("/photo/"):])
             assets = {"/": ("index.html", "text/html; charset=utf-8"),
                       "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
                       "/editor": ("editor.html", "text/html; charset=utf-8"),
@@ -184,6 +201,13 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                                 raise ValueError("marker_id")
                             result = supervisor.backend.marker(marker_id)
                             supervisor.recording.observe(result, supervisor.clock())
+                        elif action == "photo":
+                            if photos is None:
+                                raise FlightError("NO_CAMERA_FRAME", "Photos are not available on this server")
+                            status = supervisor.status()
+                            position = status.get("position") if status.get("position_valid") and status.get("telemetry_fresh") else None
+                            result = photos.take(video, position)
+                            supervisor.recording.photo(result, supervisor.clock())
                         elif action == "led":
                             if data.get("effect", "solid") != "solid":
                                 raise FlightError("EFFECT", "Only solid is supported in v0.1")
@@ -207,6 +231,7 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
     server.daemon_threads = True
     server.runner = runner
     server.video = video
+    server.photos = photos
     if runner is not None:
         runner.endpoint = "http://127.0.0.1:%d" % server.server_port
     return server
@@ -222,6 +247,8 @@ def main():
     parser.add_argument("--no-video", action="store_true", help="Disable the browser camera view")
     parser.add_argument("--video-dir", default=os.environ.get("ZYMYR_VIDEO_DIR"),
                         help="Directory written by the separate camera process (zymyr_bridge camera)")
+    parser.add_argument("--photo-dir", default=os.environ.get("ZYMYR_PHOTO_DIR", "artifacts/photos"),
+                        help="Where drone.photo() saves frames (bounded count and size)")
     parser.add_argument("--sandbox-user", default=os.environ.get("ZYMYR_SANDBOX_USER"),
                         help="Run student programs as this unprivileged account (service must start as root)")
     args = parser.parse_args()
@@ -245,6 +272,10 @@ def main():
             from .video import FileFrameSource
             video = FileFrameSource(args.video_dir)
             print("VIDEO: reading %s" % args.video_dir, flush=True)
+    photos = None
+    if video is not None:
+        from .video import PhotoStore
+        photos = PhotoStore(args.photo_dir)
     supervisor = Supervisor(backend)
     from .teacher import TeacherControl
     password = os.environ.pop("ZYMYR_TEACHER_PASSWORD", None)
@@ -266,7 +297,7 @@ def main():
         else:
             print("STUDENT PYTHON: same account as the service (no OS-level isolation)", flush=True)
     server = make_server(supervisor, os.environ.get("ZYMYR_TOKEN", ""), args.port, teacher,
-                         runner=runner, video=video, programs=programs)
+                         runner=runner, video=video, programs=programs, photos=photos)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

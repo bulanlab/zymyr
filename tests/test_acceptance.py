@@ -9,6 +9,13 @@ def evidence(tmp_path):
     names=['test_mission['+name+']' for name in ('takeoff_land','square','marker_route','find_marker')]
     names+=['test_client_loss_requests_landing','test_outside_target_is_rejected','test_missing_marker_ends_with_landing']
     for name in names:ET.SubElement(suite,'testcase',classname='sim.checks.test_missions',name=name)
+    for name in ('test_m01_frames_yaw_and_vision_latency','test_m06_led_changes_gazebo_marker',
+                 'test_photo_and_video_latency','test_m09_speed_braking_height_and_wall_margin',
+                 'test_m08_interrupted_and_empty_attempts_never_pass',
+                 'test_m02_lost_camera_observations_are_not_used_as_fresh',
+                 'test_m05_manual_takeover_is_not_overridden','test_m04_empty_battery_on_ground_and_in_air',
+                 'test_m03_supervisor_loss_px4_lands_on_its_own'):
+        ET.SubElement(suite,'testcase',classname='sim.checks.test_safety',name=name)
     for lesson in ('01_first_takeoff','02_square','03_find_marker'):
         ET.SubElement(suite,'testcase',classname='lessons.'+lesson+'.test_'+lesson,name='test_reference_lesson')
     path=tmp_path/'sitl.xml';ET.ElementTree(root).write(path)
@@ -17,7 +24,7 @@ def evidence(tmp_path):
 
 def test_all_required_cases(tmp_path):
     path,_,_=evidence(tmp_path)
-    assert check_junit(path)==10
+    assert check_junit(path)==19
 
 
 @pytest.mark.parametrize('condition',['skipped','failure','error','missing'])
@@ -88,7 +95,7 @@ def test_acceptance_scopes_collection_to_flight_suites(tmp_path, monkeypatch):
     assert command[start:start+2] == ['sim/checks', 'lessons']
     assert '-x' in command and '--capture=tee-sys' in command
     report=json.loads(next(tmp_path.rglob('result.json')).read_text())
-    assert report['tests'] == 10
+    assert report['tests'] == 19
     assert report['status'] == 'automated_checks_passed'
 
 

@@ -28,6 +28,14 @@ def check_junit(path):
     expected |= {('sim.checks.test_missions', name) for name in (
         'test_client_loss_requests_landing','test_outside_target_is_rejected',
         'test_missing_marker_ends_with_landing')}
+    # Frames, failures and interfaces (docs/acceptance/START_HERE.ru.md M01-M09, P07 photo).
+    expected |= {('sim.checks.test_safety', name) for name in (
+        'test_m01_frames_yaw_and_vision_latency','test_m06_led_changes_gazebo_marker',
+        'test_photo_and_video_latency','test_m09_speed_braking_height_and_wall_margin',
+        'test_m08_interrupted_and_empty_attempts_never_pass',
+        'test_m02_lost_camera_observations_are_not_used_as_fresh',
+        'test_m05_manual_takeover_is_not_overridden','test_m04_empty_battery_on_ground_and_in_air',
+        'test_m03_supervisor_loss_px4_lands_on_its_own')}
     expected |= {('lessons.'+lesson+'.test_'+lesson, 'test_reference_lesson') for lesson in (
         '01_first_takeoff','02_square','03_find_marker')}
     actual = {(case.get('classname'), case.get('name')) for case in cases}
