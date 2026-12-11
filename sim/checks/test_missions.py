@@ -54,17 +54,32 @@ def monitor():
     executor.shutdown();worker.join(timeout=3);node.destroy_node();rclpy.shutdown()
 
 
+def wait_for_steady_observer(samples, span=1.5, max_gap=.25, timeout=15):
+    """Start a flight only once the independent pose stream is continuous.
+
+    Run 48738485366: the first mission began right after the observer subscribed and the
+    first pose inside the flight window arrived 0.59 s after the command, failing the
+    0.5 s coverage check although the flight succeeded. The check itself is unchanged.
+    """
+    deadline = time.monotonic()+timeout
+    while True:
+        now = time.monotonic()
+        recent = [row[0] for row in list(samples) if row[0] >= now-span]
+        if recent and recent[0]-(now-span) <= max_gap and now-recent[-1] <= max_gap \
+                and all(b-a <= max_gap for a, b in zip(recent, recent[1:])):
+            return
+        if now >= deadline:
+            pytest.fail("Independent pose stream is not continuous before mission preparation")
+        time.sleep(.05)
+
+
 def prepare_origin(monitor):
     """Return by the normal safety-controlled API, never teleport the model."""
     wait_ready()
     control = Drone()
     control._request("reset")
     samples = monitor[0]
-    deadline = time.monotonic()+5
-    while not samples or time.monotonic()-samples[-1][0] > .5:
-        if time.monotonic() >= deadline:
-            pytest.fail("No independent pose for mission preparation")
-        time.sleep(.05)
+    wait_for_steady_observer(samples)
     if math.hypot(samples[-1][1], samples[-1][2]) > .1:
         with Drone() as drone:
             drone.takeoff(.8)
@@ -79,6 +94,7 @@ def prepare_origin(monitor):
             time.sleep(.05)
         else:
             pytest.fail("Independent observer did not confirm return to origin")
+    wait_for_steady_observer(samples)
 
 
 def print_attempt_summary(attempt):
