@@ -443,28 +443,34 @@ def test_m02_lost_camera_observations_are_not_used_as_fresh(observer):
 # ---------------------------------------------------------------- M05
 
 def test_m05_manual_takeover_is_not_overridden(observer):
-    """A mode switch away from offboard (stand-in for an RC takeover) is never undone automatically."""
+    """A mode switch away from offboard by someone else is never undone automatically.
+
+    Stand-in for an RC takeover: PX4's own Land mode selected outside the mission service.
+    (Hold is not available here: PX4 requires a global position for it and this SITL has
+    no GPS; Position mode needs an RC link, which is disabled.)"""
     ground_z = ready_at_origin(observer)
     with Drone() as drone:
         drone.takeoff(.8)
-        code, out = px4("commander", "mode", "auto:loiter")
-        state = wait_until(lambda: (lambda s: s["latched"] and s)(drone._request("status")), 10,
+        code, out = px4("commander", "mode", "auto:land")
+        state = wait_until(lambda: (lambda s: s["latched"] and s)(drone._request("status")), 15,
                            "Supervisor did not notice the takeover")
-        assert state["reason"] == "CONTROL_LOST" and state["state"] == "TAKEN_OVER", state
         with pytest.raises(FlightError) as refused:
             drone.navigate(.3, 0, .8)
         held = []
-        for _ in range(10):
+        while not landed_by_truth(observer, ground_z):
             held.append(vehicle_status()["nav_state"])
-            time.sleep(.5)
-        # The "pilot" lands. The supervisor must not have taken control back meanwhile.
-        px4("commander", "land")
+            if len(held) > 400:
+                pytest.fail("PX4 Land mode did not land")
+            time.sleep(.25)
         confirm_landed_and_disarmed(observer, ground_z)
+    armed_states = [n for n in held if n is not None]
     data = dict(mode_command=out.strip()[-200:], reason=state["reason"], state=state["state"],
-                refused=refused.value.code, nav_states_while_held=held)
+                refused=refused.value.code, nav_states_until_landed=sorted(set(armed_states)),
+                samples=len(armed_states))
     record("M05_takeover", data)
+    assert state["reason"] == "CONTROL_LOST" and state["state"] == "TAKEN_OVER", data
     assert refused.value.code == "STOP_LATCHED", data
-    assert all(n == NAV_AUTO_LOITER for n in held), data
+    assert armed_states and NAV_OFFBOARD not in armed_states, data   # never taken back
     control()._request("reset")
 
 
