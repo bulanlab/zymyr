@@ -303,10 +303,12 @@ class Supervisor:
                         telemetry_fresh=self.clock()-t.received <= self.limits.telemetry_age,
                         position_valid=t.valid, battery=t.battery, landed=t.landed,
                         armed=t.armed, command=dict(self.command) if self.command else None)
-            diagnostics = getattr(self.backend, "diagnostics", None)
-            if diagnostics is not None:
-                result["diagnostics"] = diagnostics()
-            return result
+        # Diagnostics may query the ROS graph; never do that while holding the lock that
+        # the control loop needs every tick.
+        diagnostics = getattr(self.backend, "diagnostics", None)
+        if diagnostics is not None:
+            result["diagnostics"] = diagnostics()
+        return result
 
     def result(self, session, command_id):
         with self.lock:

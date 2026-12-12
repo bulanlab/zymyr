@@ -64,6 +64,19 @@ class SafetyTests(unittest.TestCase):
         self.s.release(self.session)
         self.assertEqual(self.s.reason,"USER_STOP")
 
+    def test_slow_diagnostics_never_block_the_control_lock(self):
+        # SITL runs 48782146840-era: a slow ROS graph query inside status() held the
+        # supervisor lock, the control tick missed 0.5 s and the backend landed the drone.
+        import threading
+        release=threading.Event();entered=threading.Event()
+        def slow():
+            entered.set();release.wait(5);return {}
+        self.backend.diagnostics=slow
+        worker=threading.Thread(target=self.s.status);worker.start()
+        self.assertTrue(entered.wait(2))
+        self.assertTrue(self.s.lock.acquire(timeout=.2),"status() held the control lock during diagnostics")
+        self.s.lock.release();release.set();worker.join(2)
+
     def test_stop_cannot_be_cancelled_and_reset_requires_disarm(self):
         self.fly();self.s.stop()
         with self.assertRaises(FlightError):self.s.reset()

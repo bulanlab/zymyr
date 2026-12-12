@@ -132,6 +132,10 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                 session = data.get("session")
                 if run is not None and action not in RUN_ACTIONS:
                     raise FlightError("PROGRAM_FORBIDDEN", "Student programs cannot use this action")
+                if action == "status":
+                    # Read-only and frequent (the ground monitor polls it): it takes the
+                    # supervisor lock only for the snapshot, not for backend diagnostics.
+                    return self.respond(200, supervisor.status())
                 with supervisor.lock:
                     if action in ("program_start", "program_status", "program_stop"):
                         if runner is None:
