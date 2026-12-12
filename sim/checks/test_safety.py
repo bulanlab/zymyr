@@ -514,7 +514,10 @@ def test_m04_empty_battery_on_ground_and_in_air(observer):
     try:
         code, out = px4("failure", "battery", "off")
         assert code == 0, out
-        wait_until(lambda: battery() < LIMITS.battery_min, 15, "Injected empty battery was not reported")
+        # PX4 drains the simulated battery in simulated time; at a real-time factor of 0.2-0.6
+        # that took 12-13 s in earlier runs, so 15 s was too tight. The supervisor threshold
+        # (25 %) is unchanged; only the wait for PX4 to report it is longer.
+        wait_until(lambda: battery() < LIMITS.battery_min, 45, "Injected empty battery was not reported")
         with pytest.raises(FlightError) as refused:
             with Drone():
                 pass
@@ -529,7 +532,7 @@ def test_m04_empty_battery_on_ground_and_in_air(observer):
         injected = time.monotonic()
         try:
             px4("failure", "battery", "off")
-            state = wait_until(lambda: (lambda s: s["latched"] and s)(drone._request("status")), 20,
+            state = wait_until(lambda: (lambda s: s["latched"] and s)(drone._request("status")), 45,
                                "Empty battery in flight did not latch a landing")
         finally:
             px4("failure", "battery", "ok")
