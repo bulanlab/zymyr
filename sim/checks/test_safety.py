@@ -483,22 +483,27 @@ def battery():
 def test_m04_empty_battery_on_ground_and_in_air(observer):
     """PX4's own battery failure injection: no takeoff on the ground; landing in the air."""
     ground_z = ready_at_origin(observer)
+    # PX4 starts a 60 s system shutdown when the battery is at emergency level on the
+    # ground ("Dangerously low battery! Shutting system down in 60 seconds"). Keep the
+    # injected failure well inside that window and restore it immediately.
+    injected = time.monotonic()
     try:
         code, out = px4("failure", "battery", "off")
         assert code == 0, out
-        wait_until(lambda: battery() < LIMITS.battery_min, 60, "Injected empty battery was not reported")
+        wait_until(lambda: battery() < LIMITS.battery_min, 15, "Injected empty battery was not reported")
         with pytest.raises(FlightError) as refused:
             with Drone():
                 pass
         # Independent PX4 layer: an arming request must also be denied.
         px4("commander", "arm")
-        time.sleep(3)
+        time.sleep(2)
         armed_on_ground = vehicle_status()["arming_state"] == ARMED
         if armed_on_ground:
             px4("commander", "disarm")
     finally:
         px4("failure", "battery", "ok")
-    ground = dict(supervisor=refused.value.code, px4_armed_with_empty_battery=armed_on_ground)
+    ground = dict(supervisor=refused.value.code, px4_armed_with_empty_battery=armed_on_ground,
+                  injected_wall_s=round(time.monotonic() - injected, 1))
     wait_until(lambda: battery() >= LIMITS.battery_min, 90, "Battery did not recover after injection")
     wait_ready()
     control()._request("reset")
@@ -506,18 +511,21 @@ def test_m04_empty_battery_on_ground_and_in_air(observer):
         drone.takeoff(.8)
         try:
             px4("failure", "battery", "off")
-            state = wait_until(lambda: (lambda s: s["latched"] and s)(drone._request("status")), 60,
+            state = wait_until(lambda: (lambda s: s["latched"] and s)(drone._request("status")), 20,
                                "Empty battery in flight did not latch a landing")
             # PX4 may react at the same moment (its own low-battery failsafe takes the vehicle
             # out of offboard); either way the supervisor must not continue the mission.
-            confirm_landed_and_disarmed(observer, ground_z)
+            # Restore as soon as Gazebo shows it on the ground (PX4's 60 s shutdown rule).
+            wait_until(lambda: landed_by_truth(observer, ground_z), 150, "Gazebo pose did not show a landing")
         finally:
             px4("failure", "battery", "ok")
+        confirm_landed_and_disarmed(observer, ground_z)
     wait_until(lambda: battery() >= LIMITS.battery_min, 90, "Battery did not recover after injection")
     data = dict(ground=ground, air=dict(reason=state["reason"], state=state["state"]))
     record("M04_battery", data)
     assert ground["supervisor"] == "BATTERY_LOW", data
     assert not armed_on_ground, data
+    assert ground["injected_wall_s"] < 45, data
     assert state["reason"] in ("BATTERY_LOW", "CONTROL_LOST"), data
     control()._request("reset")
 
