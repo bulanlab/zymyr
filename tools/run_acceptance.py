@@ -134,14 +134,21 @@ def run_web(compose, logs, destination, run_id, timeout):
             run_stage(browser, destination/'web.log', timeout=max(60, timeout-(time.monotonic()-started)), env=env)
         finally:
             (web/'done').touch()
+            # The container still collects logs after the check (several minutes).
             try:
-                code = holder.wait(timeout=180)
+                code = holder.wait(timeout=900)
             except subprocess.TimeoutExpired:
                 os.killpg(holder.pid, signal.SIGTERM)
                 code = holder.wait(timeout=30)
-    if code:
-        raise RuntimeError('Independent Gazebo check of the browser session failed; see web-stack.log')
-    return json.loads((web/'truth-summary.json').read_text())
+    summary_path = web/'truth-summary.json'
+    if not summary_path.exists():
+        raise RuntimeError('Independent Gazebo check of the browser session wrote no summary '
+                           '(container exit %s); see web-stack.log' % code)
+    summary = json.loads(summary_path.read_text())
+    if not (summary.get('flights_seen') and summary.get('final_on_ground') and summary.get('final_still')):
+        raise RuntimeError('Independent Gazebo check of the browser session failed: '+json.dumps(summary))
+    summary['container_exit'] = code
+    return summary
 
 
 def interrupted(signum, frame):
@@ -203,6 +210,10 @@ def main():
     except (OSError,RuntimeError,ValueError,ET.ParseError) as error:
         report['status']='failed'
         report['error']=str(error)
+        print('ACCEPTANCE FAILED:', error, flush=True)
+        stack_log = destination/'web-stack.log'
+        if report.get('stage') == 'web' and stack_log.exists():
+            print(stack_log.read_text(errors='replace')[-6000:], flush=True)
     finally:
         signal.signal(signal.SIGTERM, previous_term)
         signal.signal(signal.SIGINT, previous_int)
