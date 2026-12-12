@@ -160,7 +160,7 @@
   render();
  }
  mb.onclick=()=>setMode(false);mp.onclick=()=>setMode(true);
- function texts(){mb.textContent=T[lang()].blocks;mp.textContent=T[lang()].python;drawRef();}
+ function texts(){mb.textContent=T[lang()].blocks;mp.textContent=T[lang()].python;drawRef();el('token').placeholder=el('tokenLabel').textContent;}
  el('language').addEventListener('change',()=>setTimeout(texts));
  texts();render();
  let saved='blocks';try{saved=localStorage.getItem('zymyr-mode')||'blocks';}catch{}

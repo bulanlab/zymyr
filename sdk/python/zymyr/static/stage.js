@@ -18,7 +18,7 @@
  const pxc=(x,y)=>px(x,y).map(pin);
  const make=(tag,attrs,parent)=>{const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);(parent||svg).appendChild(e);return e;};
  const lang=()=>document.getElementById('language').value in words?document.getElementById('language').value:'ru';
- let route=[];let live=null;let layer;
+ let route=[];let live=null;let layer;let flown=[];
 
  function grid(){
   make('rect',{x:pad,y:pad,width:S-2*pad,height:S-2*pad,rx:10,class:'cage'});
@@ -62,6 +62,7 @@
    make('line',{x1,y1,x2,y2,class:'leg'+(ok?'':' bad')+(ai>=0&&i<ai?' done':'')+(i===ai?' now':'')},layer);
    prev=s;
   });
+  if(flown.length>1)make('polyline',{points:flown.map(p=>pxc(p[0],p[1]).join(',')).join(' '),class:'flown'},layer);
   let n=0;
   route.forEach((s,i)=>{if(s.action!=='navigate')return;n++;const [x,y]=pxc(s.x,s.y);
    make('circle',{cx:x,cy:y,r:11,class:'stop'+(inside(s)?'':' bad')+(i===ai?' now':'')+(ai>i?' done':'')},layer);
@@ -70,7 +71,7 @@
   else droneG.style.display='none';
   const hint=document.getElementById('stageHint');
   hint.dataset.bad=String(bad);
-  hint.textContent=bad?w.out:(route.length?'':w.idle);
+  hint.textContent=bad?w.out:(route.length||document.body.classList.contains('python-mode')?'':w.idle);
   const z=live?Math.max(0,live.z):(ai>=0?route[ai].z:0);
   document.getElementById('heightFill').style.height=Math.min(100,z/CAGE.height*100)+'%';
   document.getElementById('heightValue').textContent=`${w.height} ${z.toFixed(2)} ${w.m}`+(live?` · ${live.landed?w.ground:w.flying}`:'');
@@ -87,7 +88,9 @@
  setInterval(()=>{if(typeof workspace!=='undefined'&&workspace&&workspace!==attached){attached=workspace;workspace.addChangeListener(e=>{if(!e.isUiEvent)sync();});sync();}},200);
  new MutationObserver(()=>{
   try{const s=JSON.parse(document.getElementById('state').textContent);
-   const p=s.position;live=p&&s.position_valid!==false&&Number.isFinite(p.x)?{x:p.x,y:p.y,z:p.z,yaw:p.yaw||0,landed:!!s.landed}:null;}
+   const p=s.position;const was=live;live=p&&s.position_valid!==false&&Number.isFinite(p.x)?{x:p.x,y:p.y,z:p.z,yaw:p.yaw||0,landed:!!s.landed}:null;
+   // path actually flown: starts again at each takeoff
+   if(live&&!live.landed){if(was&&was.landed)flown=[];const last=flown[flown.length-1];if(!last||Math.hypot(last[0]-live.x,last[1]-live.y)>.02)flown.push([live.x,live.y]);}}
   catch{live=null;}
   draw();
  }).observe(document.getElementById('state'),{childList:true,characterData:true,subtree:true});
