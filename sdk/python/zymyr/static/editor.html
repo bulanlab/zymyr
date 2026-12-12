@@ -1,7 +1,33 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BULAN ZYMYR Blockly</title><link rel="stylesheet" href="/editor.css"></head><body>
-<header><h1>BULAN ZYMYR <small>Blockly → Python</small></h1><a href="/">← <span id="panelLabel"></span></a><select id="language" aria-label="Language"><option value="ru">Русский</option><option value="kk">Қазақша</option><option value="en">English</option></select></header>
-<p id="notice"></p><label><span id="tokenLabel"></span> <input id="token" type="password" autocomplete="off"></label>
-<nav><button id="first"></button><button id="square"></button><button id="markerTemplate"></button><button id="attemptDownload" disabled></button><button id="check"></button><button id="download" disabled></button><button id="run"></button><button id="stop"></button><button id="reset"></button><button id="save"></button><label class="load"><span id="loadLabel"></span><input id="load" type="file" accept=".json,application/json"></label></nav>
-<label><span id="lessonLabel">Lesson / Урок / Сабақ</span> <select id="lesson"><option value="01_first_takeoff">1 · Взлёт / Ұшу / Takeoff</option><option value="02_square">2 · Квадрат / Шаршы / Square</option><option value="03_find_marker">3 · Метка / Маркер / Marker</option></select></label>
-<p id="message" role="status" aria-live="polite"></p><main><div id="workspace"></div><section><h2 id="coachTitle"></h2><p id="coach" role="status" aria-live="polite"></p><p id="lessonReport" role="status" aria-live="polite"></p><h2>Python</h2><pre id="code"></pre><h2 id="pythonTitle"></h2><p id="pythonHint"></p><textarea id="pythonSource" spellcheck="false" autocomplete="off" rows="14" aria-labelledby="pythonTitle"></textarea><div><button id="pythonFromBlocks"></button><button id="runPython"></button></div><pre id="programOutput" role="log" aria-live="polite">—</pre><h2 id="videoTitle"></h2><button id="videoToggle" aria-pressed="false"></button><p id="videoStatus" role="status" aria-live="polite"></p><img id="video" alt="" hidden><p id="photoStatus" role="status" aria-live="polite"></p><img id="photo" alt="" hidden><h2 id="stateLabel"></h2><pre id="state">—</pre></section></main>
-<script src="/vendor/blockly/blockly_compressed.js"></script><script src="/vendor/blockly/en.js"></script><script src="/coach.js"></script><script src="/editor.js"></script></body></html>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BULAN ZYMYR · редактор полёта</title><link rel="stylesheet" href="/editor.css"></head><body>
+<header class="bar">
+ <div class="brand"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="9" cy="9" r="6"/><circle cx="31" cy="9" r="6"/><circle cx="9" cy="31" r="6"/><circle cx="31" cy="31" r="6"/><path d="M13 13l14 14M27 13L13 27"/><rect x="15" y="15" width="10" height="10" rx="3"/></svg><h1>ZYMYR <small>Blockly → Python</small></h1></div>
+ <nav class="lessons" aria-label="Lesson"><button id="first"></button><button id="square"></button><button id="markerTemplate"></button></nav>
+ <div class="bar-end">
+  <label class="assess"><span id="lessonLabel" class="sr">Lesson / Урок / Сабақ</span><select id="lesson"><option value="01_first_takeoff">1 · Взлёт / Ұшу / Takeoff</option><option value="02_square">2 · Квадрат / Шаршы / Square</option><option value="03_find_marker">3 · Метка / Маркер / Marker</option></select></label>
+  <select id="language" aria-label="Language"><option value="ru">Русский</option><option value="kk">Қазақша</option><option value="en">English</option></select>
+  <label class="key"><span id="tokenLabel"></span><input id="token" type="password" autocomplete="off"></label>
+  <a class="panel" href="/"><span id="panelLabel"></span></a>
+ </div>
+</header>
+<p id="notice"></p>
+<main>
+ <div class="stage">
+  <div id="workspace"></div>
+  <div class="files"><button id="save"></button><label class="load"><span id="loadLabel"></span><input id="load" type="file" accept=".json,application/json"></label><button id="download" disabled></button><button id="attemptDownload" disabled></button></div>
+ </div>
+ <aside>
+  <section class="control">
+   <div class="go"><button id="check"></button><button id="run"></button></div>
+   <div class="halt"><button id="stop"></button><button id="reset"></button></div>
+   <p id="message" role="status" aria-live="polite"></p>
+   <p id="lessonReport" role="status" aria-live="polite"></p>
+  </section>
+  <section class="stagebox"><div class="head"><h2 id="stageTitle"></h2><span id="heightValue"></span></div><div class="stagewrap"><svg id="stageMap" viewBox="0 0 300 300" role="img" aria-labelledby="stageTitle"></svg><div class="height" aria-hidden="true"><div id="heightFill"></div></div></div><p id="stageHint" role="status"></p></section>
+  <section class="coachbox"><h2 id="coachTitle"></h2><p id="coach" role="status" aria-live="polite"></p></section>
+  <section class="camera"><div class="head"><h2 id="videoTitle"></h2><button id="videoToggle" aria-pressed="false"></button></div><p id="videoStatus" role="status" aria-live="polite"></p><img id="video" alt="" hidden><p id="photoStatus" role="status" aria-live="polite"></p><img id="photo" alt="" hidden></section>
+  <section><h2>Python</h2><pre id="code"></pre></section>
+  <section><h2 id="pythonTitle"></h2><p id="pythonHint" class="hint"></p><textarea id="pythonSource" spellcheck="false" autocomplete="off" rows="12" aria-labelledby="pythonTitle"></textarea><div class="row"><button id="pythonFromBlocks"></button><button id="runPython"></button></div><pre id="programOutput" role="log" aria-live="polite">—</pre></section>
+  <details class="diag"><summary><h2 id="stateLabel"></h2></summary><pre id="state">—</pre></details>
+ </aside>
+</main>
+<script src="/vendor/blockly/blockly_compressed.js"></script><script src="/vendor/blockly/en.js"></script><script src="/coach.js"></script><script src="/editor.js"></script><script src="/stage.js"></script></body></html>

@@ -94,7 +94,8 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                       "/editor": ("editor.html", "text/html; charset=utf-8"),
                       "/coach.js": ("coach.js", "text/javascript; charset=utf-8"),
                       "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
-                      "/editor.css": ("editor.css", "text/css; charset=utf-8")}
+                      "/editor.css": ("editor.css", "text/css; charset=utf-8"),
+                      "/stage.js": ("stage.js", "text/javascript; charset=utf-8")}
             for asset in ("blockly_compressed.js", "en.js", "ru.js"):
                 assets["/vendor/blockly/" + asset] = ("vendor/blockly/" + asset, "text/javascript; charset=utf-8")
             for asset, mime in (("sprites.png", "image/png"), ("sprites.svg", "image/svg+xml")):

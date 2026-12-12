@@ -50,8 +50,9 @@ function defineBlocks(){
  ['set_led',ui[lang].led,[{type:'field_dropdown',name:'color',options:colorValues.map((v,i)=>[ui[lang].colors[i],v])}]],
  ['photo',{ru:'Сделать фото',kk:'Суретке түсіру',en:'Take photo'}[lang],[]]
  ];
+ const blockColour={takeoff:'#0a8fa6',navigate:'#2f6fdb',set_yaw:'#6a58c9',set_led:'#c98a00',find_marker:'#178a5b',photo:'#b0479c',land:'#d23148'};
  for(const [action,label,args] of specs){
-  Blockly.Blocks['zymyr_'+action]={init:function(){this.jsonInit({type:'zymyr_'+action,message0:label,args0:args,previousStatement:action==='takeoff'?undefined:null,nextStatement:action==='land'?undefined:null,colour:action==='land'?0:210});}};
+  Blockly.Blocks['zymyr_'+action]={init:function(){this.jsonInit({type:'zymyr_'+action,message0:label,args0:args,previousStatement:action==='takeoff'?undefined:null,nextStatement:action==='land'?undefined:null,colour:blockColour[action]});}};
  }
 }
 function stepsFromWorkspace(){
@@ -86,7 +87,7 @@ function loadSteps(steps){
 }
 function initialise(steps){
  defineBlocks();
- workspace=Blockly.inject('workspace',{toolbox:{kind:'categoryToolbox',contents:[{kind:'category',name:'ZYMYR',contents:Object.keys(fields).map(action=>({kind:'block',type:'zymyr_'+action}))}]},media:'/vendor/blockly/media/',sounds:false,trashcan:false,maxBlocks:100,zoom:{controls:false,wheel:true,startScale:1,maxScale:1,minScale:.4}});
+ workspace=Blockly.inject('workspace',{toolbox:{kind:'flyoutToolbox',contents:Object.keys(fields).map(action=>({kind:'block',type:'zymyr_'+action}))},grid:{spacing:28,length:3,colour:'#d7e6ed',snap:true},renderer:'zelos',media:'/vendor/blockly/media/',sounds:false,trashcan:false,maxBlocks:100,zoom:{controls:false,wheel:true,startScale:1,maxScale:1,minScale:.4}});
  workspace.addChangeListener(event=>{if(!event.isUiEvent){revision++;blocksPython=null;workspace.highlightBlock(null);delete el('workspace').dataset.activeBlock;python='';el('download').disabled=true;el('code').textContent=ui[lang].edited;coach('idle');el('lessonReport').textContent='';delete el('lessonReport').dataset.status;}});
  loadSteps(steps);
 }
@@ -133,9 +134,10 @@ async function run(){
    if(action==='photo'){await showPhoto(await api('photo'));continue;}
    const command=await api('command',{name:action,arguments:arguments_,request_id:crypto.randomUUID()});
    coach('waiting',stepIndex+1);
-   const deadline=Date.now()+60000;
+   const deadline=Date.now()+60000;let seen=0;
    while(true){
     if(aborted)throw new Error(ui[lang].stopping);
+    if(Date.now()-seen>400){seen=Date.now();refresh().catch(()=>{});}  // live position for the cage view
     if(Date.now()>deadline)throw new Error('TIMEOUT');
     const result=await api('result',{command_id:command.id});
     if(result.status==='failed'){const error=new Error(result.error);error.code=result.error;throw error;}
