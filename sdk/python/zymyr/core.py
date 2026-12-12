@@ -135,8 +135,11 @@ class Supervisor:
         with self.lock:
             if reason != "LAND_REQUEST":
                 self.recording.invalidate("MISSION_INTERRUPTED")
+            # Keep the first safety cause (e.g. USER_STOP) when a later event such as
+            # closing the session also asks to land; a normal landing may be upgraded.
+            if not self.latched or self.reason in (None, "LAND_REQUEST"):
+                self.reason = reason
             self.latched = True
-            self.reason = reason
             self.finish("failed", reason)
             self.state = "LANDING"
             self.backend.land()

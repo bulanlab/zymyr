@@ -59,6 +59,11 @@ class SafetyTests(unittest.TestCase):
         self.s.reset()
         self.assertEqual(cleared,[True])
 
+    def test_first_stop_reason_is_kept_when_session_closes(self):
+        self.fly();self.s.stop()
+        self.s.release(self.session)
+        self.assertEqual(self.s.reason,"USER_STOP")
+
     def test_stop_cannot_be_cancelled_and_reset_requires_disarm(self):
         self.fly();self.s.stop()
         with self.assertRaises(FlightError):self.s.reset()
