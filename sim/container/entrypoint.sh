@@ -138,7 +138,7 @@ start camera ros2 run zymyr_bridge camera --fps 2 --dir /dev/shm/zymyr-video --r
 start supervisor bash /opt/zymyr/sim/container/run_supervisor.sh --backend px4 --log /opt/zymyr/logs/events.json \
     --video-dir /dev/shm/zymyr-video --photo-dir /opt/zymyr/logs/photos
 # Required ground link for unattended SITL; faults stop its heartbeat and the run.
-start ground_station /opt/px4-build-env/bin/python /opt/zymyr/sim/container/ground_station.py
+start ground_station bash /opt/zymyr/sim/container/run_ground_station.sh /opt/px4-build-env/bin/python /opt/zymyr/sim/container/ground_station.py
 # Capture the exact PX4 ESC transport channel throughout the flight attempt.
 # This observer is diagnostic only and cannot authorize flight or block cleanup.
 timeout --signal=TERM --kill-after=1 150 gz topic -e -t /x500_flow_0/command/motor_speed \

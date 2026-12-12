@@ -7,6 +7,7 @@ set -u
 control=/opt/zymyr/logs/supervisor-control
 mkdir -p "$control"
 rm -f "$control/allow-stop" "$control/restart" "$control/pid"
+echo 0 > "$control/generation"
 while true; do
     python3 -m zymyr.server "$@" &
     child=$!
@@ -26,5 +27,6 @@ while true; do
         exit 1
     fi
     rm -f "$control/allow-stop" "$control/restart"
+    echo $(( $(cat "$control/generation") + 1 )) > "$control/generation"
     echo "SUPERVISOR RESTARTING" >&2
 done
