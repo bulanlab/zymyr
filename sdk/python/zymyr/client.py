@@ -41,6 +41,21 @@ class Photo:
     position: object
 
 
+@dataclass(frozen=True)
+class Telemetry:
+    """One status snapshot. ``fresh``/``valid`` say whether x, y, z and yaw can be trusted."""
+    x: float
+    y: float
+    z: float
+    yaw: float
+    battery: float
+    armed: bool
+    landed: bool
+    state: str
+    fresh: bool
+    valid: bool
+
+
 class Drone:
     def __init__(self, endpoint=None, token=None, timeout=60.0):
         self.endpoint = (endpoint or os.environ.get("ZYMYR_URL", "http://127.0.0.1:8080")).rstrip("/")
@@ -153,6 +168,44 @@ class Drone:
         if not status["telemetry_fresh"] or not status["position_valid"]:
             raise FlightError("POSITION_INVALID", "Position is stale or invalid")
         return Position(**status["position"])
+
+    def get_telemetry(self):
+        """Position, battery and flight state without raising on stale data."""
+        status = self._request("status")
+        p = status["position"]
+        return Telemetry(x=p["x"], y=p["y"], z=p["z"], yaw=p["yaw"], battery=status["battery"],
+                         armed=bool(status["armed"]), landed=bool(status["landed"]), state=status["state"],
+                         fresh=bool(status["telemetry_fresh"]), valid=bool(status["position_valid"]))
+
+    def navigate_relative(self, dx=0.0, dy=0.0, dz=0.0, speed=0.5):
+        """Fly by an offset from the current position; the service still checks the cage limits."""
+        here = self.get_position()
+        return self.navigate(here.x + dx, here.y + dy, here.z + dz, speed=speed)
+
+    def wait(self, seconds):
+        """Hover in place for ``seconds`` (at most 30) while the session stays alive."""
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= 30:
+            raise FlightError("WAIT", "seconds must be between 0 and 30")
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if self.heartbeat_error:
+                raise self.heartbeat_error
+            time.sleep(min(0.1, max(0.0, end - time.monotonic())))
+
+    def wait_for_marker(self, id, timeout=5.0):
+        """Return the marker once the camera sees it, or None after ``timeout`` seconds (at most 30)."""
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 <= timeout <= 30:
+            raise FlightError("WAIT", "timeout must be between 0 and 30")
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                return self.find_marker(id)
+            except FlightError as exc:
+                if exc.code != "MARKER_NOT_FOUND":
+                    raise
+            if time.monotonic() >= end:
+                return None
+            self.wait(min(0.2, max(0.0, end - time.monotonic())))
 
     def set_led(self, color, effect="solid"):
         return self._request("led", color=color, effect=effect)

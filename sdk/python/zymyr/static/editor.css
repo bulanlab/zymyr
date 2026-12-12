@@ -154,3 +154,48 @@ pre{margin:0;background:#f3f8fa;border:1px solid var(--line);border-radius:10px;
 #run:disabled{background:#2c4561;color:#9fb2c6;opacity:1}
 #check:disabled,#reset:disabled{opacity:.35}
 .control:has(#run:disabled) #stop{box-shadow:0 0 0 3px rgba(210,49,72,.45)}
+
+/* Python editor */
+.codebox{--lh:20px;--pad:12px;position:relative;border-radius:12px;background:#0f2236;overflow:hidden}
+.codebox .gutter,.codebox .hl,#pythonSource{font:13px/var(--lh) var(--mono);tab-size:4;letter-spacing:0}
+.codebox .gutter{position:absolute;left:0;top:0;bottom:0;width:42px;margin:0;padding:var(--pad) 8px var(--pad) 0;text-align:right;color:#5f7a93;background:#0b1b2c;border:0;border-radius:0;overflow:hidden;white-space:pre}
+.codebox .gutter b{color:#fff;background:var(--stop);border-radius:4px;padding:0 3px}
+.codebox .hl{position:absolute;inset:0 0 0 42px;margin:0;padding:var(--pad);color:#e6f0f8;background:none;border:0;border-radius:0;overflow:hidden;white-space:pre;pointer-events:none}
+#pythonSource{position:relative;display:block;width:100%;margin:0;padding:var(--pad) var(--pad) var(--pad) calc(42px + var(--pad));background:transparent;color:transparent;caret-color:#fff;border:0;border-radius:0;white-space:pre;overflow:auto;resize:vertical;min-height:240px}
+#pythonSource::selection{background:rgba(124,170,214,.35);color:transparent}
+#pythonSource:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--tq)}
+#pythonSource:disabled{opacity:.7}
+.codebox.has-error::after{content:"";position:absolute;left:42px;right:0;height:var(--lh);top:calc(var(--pad) + (var(--err) - 1) * var(--lh));background:rgba(210,49,72,.22);pointer-events:none}
+.hl i{font-style:normal}
+.hl .k{color:#ff9bb1}.hl .s{color:#a8e6a1}.hl .n{color:#ffd479}.hl .c{color:#6f8aa3;font-style:italic}.hl .b{color:#8fd3ff}.hl .m{color:#f5b800;font-weight:700}
+.complete{position:absolute;left:60px;z-index:5;margin:0;padding:4px;list-style:none;background:var(--paper);color:var(--ink);border-radius:10px;box-shadow:0 12px 32px rgba(16,36,59,.35);min-width:300px;max-width:90%}
+.complete li{display:grid;gap:1px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.complete li b{font:600 13px var(--mono)}
+.complete li span{font-size:12px;color:var(--muted)}
+.complete li[aria-selected=true]{background:var(--tq-soft)}
+.complete li.hint{font-size:11px;color:var(--muted);cursor:default;padding-top:4px}
+.codestatus{margin:6px 0 0;font-size:13px;font-weight:700;color:var(--stop)}
+.codestatus:empty{display:none}
+.apiref{display:none}
+.apiref h3{margin:0 0 8px;font-size:13px}
+.apiref ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.apiref button{display:grid;gap:2px;width:100%;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:7px 10px;cursor:pointer}
+.apiref button:hover{border-color:var(--tq);background:var(--tq-soft)}
+.apiref code{font:600 12px var(--mono);color:var(--tq-deep)}
+.apiref span{font-size:12px;color:var(--muted)}
+
+/* mode switch */
+.modes{display:flex;padding:4px;background:var(--ink);border-radius:12px}
+.modes button{border:0;background:none;color:#b9c9da;padding:7px 14px;border-radius:9px;font-weight:700;cursor:pointer}
+.modes button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.python-mode #workspace{display:none}
+.python-mode .stage>section{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:auto auto 1fr auto auto;column-gap:16px;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:16px 18px;overflow:auto}
+.python-mode .stage>section>*{grid-column:1}
+.python-mode .stage>section .apiref{display:block;grid-column:2;grid-row:1 / span 6;overflow:auto}
+.python-mode .stage>section .codebox{min-height:0;display:flex}
+.python-mode .stage>section #pythonSource{min-height:100%;height:100%;resize:none}
+.python-mode .stage>section h2{font-size:16px}
+.python-mode aside section:has(#code){display:none}
+.python-mode .lessons{display:none}
+@media(max-width:1000px){.python-mode .stage>section{grid-template-columns:1fr}.python-mode .stage>section .apiref{grid-column:1;grid-row:auto}}
+.python-mode .go{display:none}

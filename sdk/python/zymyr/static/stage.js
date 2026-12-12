@@ -81,8 +81,10 @@
  for(const [dx,dy] of [[-7,-7],[7,-7],[-7,7],[7,7]])make('circle',{cx:dx,cy:dy,r:5,class:'prop'},droneG);
  make('rect',{x:-5,y:-5,width:10,height:10,rx:3,class:'body'},droneG);
  make('path',{d:'M0 -13l4 6h-8z',class:'nose'},droneG);
- const sync=()=>{route=chain();draw();};
- const ready=setInterval(()=>{if(typeof workspace!=='undefined'&&workspace){clearInterval(ready);workspace.addChangeListener(e=>{if(!e.isUiEvent)sync();});sync();}},100);
+ const sync=()=>{route=document.body.classList.contains('python-mode')?[]:chain();draw();};
+ // The editor rebuilds the Blockly workspace when the language changes; follow it.
+ let attached=null;
+ setInterval(()=>{if(typeof workspace!=='undefined'&&workspace&&workspace!==attached){attached=workspace;workspace.addChangeListener(e=>{if(!e.isUiEvent)sync();});sync();}},200);
  new MutationObserver(()=>{
   try{const s=JSON.parse(document.getElementById('state').textContent);
    const p=s.position;live=p&&s.position_valid!==false&&Number.isFinite(p.x)?{x:p.x,y:p.y,z:p.z,yaw:p.yaw||0,landed:!!s.landed}:null;}
@@ -91,4 +93,5 @@
  }).observe(document.getElementById('state'),{childList:true,characterData:true,subtree:true});
  new MutationObserver(draw).observe(document.getElementById('workspace'),{attributes:true,attributeFilter:['data-active-block']});
  document.getElementById('language').addEventListener('change',()=>setTimeout(draw));
+ document.addEventListener('zymyr-mode',()=>sync());
 })();

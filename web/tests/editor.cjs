@@ -138,8 +138,28 @@ const token=process.env.ZYMYR_TOKEN || 'browser-test-credential-never-for-deploy
   await page.waitForFunction(()=>document.getElementById('coach').dataset.code==='unknown');
   assert((await page.locator('#coach').textContent()).includes('Результат неизвестен'));
   await page.unroute('**/api');
+  // Cage view draws the planned route from the blocks.
+  await page.click('#square');
+  await page.waitForFunction(()=>document.querySelectorAll('#stageMap .stop').length===4,{},{timeout:5000});
+  // Python mode: full-width editor, drone. completion, error line from the program result.
+  await page.click('#modePython');
+  assert.equal(await page.locator('#modePython').getAttribute('aria-pressed'),'true');
+  assert(await page.locator('.apiref').isVisible());
+  await page.fill('#pythonSource','from zymyr import Drone\n\nwith Drone() as drone:\n    drone.');
+  await page.focus('#pythonSource');await page.keyboard.press('End');await page.keyboard.type('nav');
+  await page.waitForFunction(()=>!document.querySelector('.complete').hidden);
+  await page.keyboard.press('Tab');
+  assert((await page.inputValue('#pythonSource')).endsWith('drone.navigate(x=0.6, y=0.0, z=0.8, speed=0.3)'));
+  await page.fill('#pythonSource','from zymyr import Drone\n\nwith Drone() as drone:\n    drone.takeoff(z=0.8)\n    drone.navigate(x=5, y=0, z=0.8)\n    drone.land()\n');
+  await page.click('#runPython');
+  await page.waitForFunction(()=>document.querySelector('.codebox').classList.contains('has-error'),{},{timeout:30000});
+  assert.equal(await page.locator('.gutter b').textContent(),'5');
+  await page.waitForFunction(()=>!document.getElementById('run').disabled&&!document.getElementById('runPython').disabled,{},{timeout:30000});
+  await page.click('#reset');
+  await page.click('#modeBlocks');
+  assert(await page.locator('#workspace').isVisible());
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  fs.writeFileSync('artifacts/web/result.json',JSON.stringify({passed:true,checkedAt:new Date().toISOString(),backend:'kinematic test double, not PX4 SITL',checks:['offline assets','Python export','three languages','invalid height rejected','first mission landed','square aborted and landed','localized coach','height guidance','confirmed completion is not lesson grade','network loss reports unknown','server-owned takeoff lesson report','marker Blockly mission','aborted attempt download','error block highlight and clear','source map in report','sandboxed Python from blocks with lesson report','Python rejected before run','Python program stopped and landed','labelled test-pattern video refreshes'],pageErrors:errors,externalRequests:external},null,2));
+  fs.writeFileSync('artifacts/web/result.json',JSON.stringify({passed:true,checkedAt:new Date().toISOString(),backend:'kinematic test double, not PX4 SITL',checks:['offline assets','Python export','three languages','invalid height rejected','first mission landed','square aborted and landed','localized coach','height guidance','confirmed completion is not lesson grade','network loss reports unknown','server-owned takeoff lesson report','marker Blockly mission','aborted attempt download','error block highlight and clear','source map in report','sandboxed Python from blocks with lesson report','Python rejected before run','Python program stopped and landed','labelled test-pattern video refreshes','cage view route','Python mode completion','error line marked'],pageErrors:errors,externalRequests:external},null,2));
   console.log('Editor checks passed on test double');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});
