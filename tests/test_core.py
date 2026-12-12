@@ -49,6 +49,16 @@ class SafetyTests(unittest.TestCase):
         self.assertAlmostEqual(cmd["target"][0],0,places=5)
         self.assertAlmostEqual(cmd["target"][1],0.5)
 
+    def test_operator_reset_on_ground_clears_estimator_latch_only_then(self):
+        cleared=[]
+        self.backend.clear_estimator_latch=lambda: cleared.append(True)
+        self.fly()
+        with self.assertRaises(FlightError):self.s.reset()   # airborne: latch stays
+        self.assertEqual(cleared,[])
+        self.s.submit(self.session,"land",{},"land");self.advance(8)
+        self.s.reset()
+        self.assertEqual(cleared,[True])
+
     def test_stop_cannot_be_cancelled_and_reset_requires_disarm(self):
         self.fly();self.s.stop()
         with self.assertRaises(FlightError):self.s.reset()

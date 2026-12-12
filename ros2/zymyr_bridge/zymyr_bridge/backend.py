@@ -87,6 +87,10 @@ class PX4Backend:
         self.t.valid=position_ready(msg, self.attitude_aligned, self.reset_detected)
         self.t.received=time.monotonic()
 
+    def clear_estimator_latch(self):
+        """Called only by Supervisor.reset(), which requires landed and disarmed."""
+        self.reset_detected=False
+
     def estimator(self,msg):
         self.attitude_aligned=bool(msg.cs_tilt_align and msg.cs_yaw_align)
         self.external_position_fused=bool(msg.cs_ev_pos)

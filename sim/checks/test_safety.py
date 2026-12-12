@@ -121,6 +121,11 @@ def observer():
 
 
 def ready_at_origin(obs):
+    # A previous check may have ended latched on the ground; the operator resets first.
+    try:
+        control()._request("reset")
+    except FlightError:
+        pass
     prepare_origin((obs["legacy"],))
     wait_for_steady_observer(obs["legacy"])
     return obs["truth"][-1][4]   # ground model z

@@ -162,6 +162,12 @@ class Supervisor:
             self.command = None
             self.setpoint = None
             self.airborne_seen = False
+            # An estimator reset seen in flight stops the mission and keeps position
+            # invalid. Once the operator resets on the ground (landed, disarmed, fresh
+            # telemetry checked above) the estimator may be trusted again.
+            clear = getattr(self.backend, "clear_estimator_latch", None)
+            if clear is not None:
+                clear()
 
     def submit(self, session, action, arguments, request_id):
         with self.lock:
