@@ -22,6 +22,7 @@ Metres, seconds, radians. `map` is fixed ENU, centred on the supplied floor map;
 | `navigate_relative(dx=0, dy=0, dz=0, speed=0.5)` | Fly by an offset from the current position. The target is checked by the supervisor like any `navigate` (geofence, speed). |
 | `wait(seconds)` | Hover for 0–30 s while the session stays alive; raises `WAIT` outside that range. |
 | `wait_for_marker(id, timeout=5)` | Poll `find_marker` until the marker is seen; returns `Marker` or `None` after `timeout` (0–30 s). Other errors are raised. |
+| `get_frame()` | Pro level, operator credential: latest downward camera frame as `Frame(data,mime,seq,age,source)`; `Frame.to_array()` decodes to a BGR array with the `vision` extra. Raises `VIDEO_UNAVAILABLE` or `VIDEO_STALE` (older than 1 s) instead of an old picture; not available to browser-sandbox programs. |
 
 Asynchronous flight command handles are not implemented. Photos are stored on the service (`--photo-dir`) and shown to the operator at `GET /photo/<name>`; student programs receive only the description. Context exit requests landing if still airborne. A failed context requests stop; the supervisor's client lease independently expires if communication fails. A new session requires reset after landing; this prevents silent restart.
 

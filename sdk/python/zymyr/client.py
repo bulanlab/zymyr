@@ -42,6 +42,25 @@ class Photo:
 
 
 @dataclass(frozen=True)
+class Frame:
+    """Latest downward camera frame (Pro level). ``data`` is the encoded image."""
+    data: bytes
+    mime: str
+    seq: int
+    age: float
+    source: str
+
+    def to_array(self):
+        """Decode to a BGR numpy array; needs the ``vision`` extra (numpy + OpenCV)."""
+        import numpy
+        import cv2
+        image = cv2.imdecode(numpy.frombuffer(self.data, numpy.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            raise FlightError("FRAME_FORMAT", "Frame could not be decoded")
+        return image
+
+
+@dataclass(frozen=True)
 class Telemetry:
     """One status snapshot. ``fresh``/``valid`` say whether x, y, z and yaw can be trusted."""
     x: float
@@ -206,6 +225,27 @@ class Drone:
             if time.monotonic() >= end:
                 return None
             self.wait(min(0.2, max(0.0, end - time.monotonic())))
+
+    def get_frame(self):
+        """Latest camera frame for your own computer vision (Pro level, operator credential).
+
+        Raises VIDEO_UNAVAILABLE or VIDEO_STALE instead of returning an old picture."""
+        request = urllib.request.Request(self.endpoint + "/video/frame",
+                                         headers={"Authorization": "Bearer " + self.token})
+        try:
+            with urllib.request.urlopen(request, timeout=2) as response:
+                return Frame(data=response.read(), mime=response.headers.get("Content-Type", ""),
+                             seq=int(response.headers.get("X-Zymyr-Frame-Seq", "0")),
+                             age=float(response.headers.get("X-Zymyr-Frame-Age-Ms", "0")) / 1000,
+                             source=response.headers.get("X-Zymyr-Frame-Source", ""))
+        except urllib.error.HTTPError as exc:
+            try:
+                failure = json.load(exc)
+                raise FlightError(failure["code"], failure["message"]) from exc
+            except (ValueError, KeyError):
+                raise FlightError("HTTP", str(exc)) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise FlightError("CONNECTION", str(exc)) from exc
 
     def set_led(self, color, effect="solid"):
         return self._request("led", color=color, effect=effect)

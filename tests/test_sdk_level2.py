@@ -69,5 +69,42 @@ class Level2Tests(unittest.TestCase):
         self.assertIn("flying True", result["output"])
 
 
+class ProFrameTests(unittest.TestCase):
+    def test_get_frame_decodes_and_reports_missing_video(self):
+        from tests.test_video import _LazyCamera
+        h = ServerHarness(video=_LazyCamera())
+        h.server.video.bind(h.backend)
+        self.addCleanup(h.server.shutdown)
+        self.addCleanup(h.halt.set)
+        drone = Drone(h.url, h.token)
+        deadline = __import__("time").monotonic() + 5
+        while True:
+            try:
+                frame = drone.get_frame()
+                break
+            except FlightError as exc:
+                if __import__("time").monotonic() > deadline:
+                    raise
+                __import__("time").sleep(0.1)
+        self.assertEqual(frame.source, "test_pattern")
+        self.assertGreater(len(frame.data), 0)
+        try:
+            image = frame.to_array()
+        except ImportError:
+            self.skipTest("vision extra not installed")
+        self.assertEqual(image.ndim, 3)
+
+    def test_get_frame_without_video(self):
+        h = ServerHarness()
+        self.addCleanup(h.server.shutdown)
+        self.addCleanup(h.halt.set)
+        with self.assertRaises(FlightError) as missing:
+            Drone(h.url, h.token).get_frame()
+        self.assertEqual(missing.exception.code, "VIDEO_UNAVAILABLE")
+        with self.assertRaises(FlightError) as auth:
+            Drone(h.url, "wrong-credential").get_frame()
+        self.assertEqual(auth.exception.code, "AUTH")
+
+
 if __name__ == "__main__":
     unittest.main()
