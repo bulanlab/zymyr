@@ -278,16 +278,36 @@ def test_m06_led_changes_gazebo_marker(observer):
 
 def test_photo_and_video_latency(observer):
     """drone.photo() saves a real camera frame of the map; video frame age is measured."""
-    import cv2
-    import numpy as np
     ground_z = ready_at_origin(observer)
     token = os.environ["ZYMYR_TOKEN"]
+    camera = subprocess.Popen(["ros2", "run", "zymyr_bridge", "camera", "--fps", "2", "--dir", "/dev/shm/zymyr-video",
+                               "--ros-args", "-p", "use_sim_time:=true"],
+                              stdout=open("/opt/zymyr/logs/camera.log", "ab"), stderr=subprocess.STDOUT,
+                              start_new_session=True)
+    try:
+        _photo_and_video(observer, ground_z, token)
+    finally:
+        os.killpg(camera.pid, signal.SIGTERM)
+        camera.wait(timeout=20)
+
+
+def _photo_and_video(observer, ground_z, token):
+    import cv2
+    import numpy as np
 
     def get(path):
         request = urllib.request.Request("http://127.0.0.1:8080" + path, headers={"Authorization": "Bearer " + token})
         with urllib.request.urlopen(request, timeout=3) as response:
             return dict(response.headers), response.read()
 
+    def fresh_frame():
+        try:
+            headers, _ = get("/video/frame")
+            return float(headers["X-Zymyr-Frame-Age-Ms"]) < 1000
+        except OSError:
+            return False
+
+    wait_until(fresh_frame, 60, "Camera process produced no frame", period=.5)
     with Drone() as drone:
         drone.takeoff(.8)
         time.sleep(2)

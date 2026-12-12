@@ -133,8 +133,10 @@ start camera_bridge ros2 run ros_gz_bridge parameter_bridge \
     --ros-args -r /model/x500_flow_0/pose:=/zymyr/truth
 start vision ros2 run zymyr_bridge vision --ros-args -p use_sim_time:=true
 start led ros2 run zymyr_bridge led
-# Separate camera process for the browser view and drone.photo(); never used for control.
-start camera ros2 run zymyr_bridge camera --fps 2 --dir /dev/shm/zymyr-video --ros-args -p use_sim_time:=true
+# The camera process for the browser view and drone.photo() is NOT started here: on the
+# 4-core CI runner it costs enough CPU (every ~1 MB frame is delivered to it) to open
+# 0.2-0.3 s gaps in the localisation camera stream, which makes EKF restart vision fusion
+# on the ground. sim/checks/test_safety.py starts it only for the photo/video check.
 start supervisor bash /opt/zymyr/sim/container/run_supervisor.sh --backend px4 --log /opt/zymyr/logs/events.json \
     --video-dir /dev/shm/zymyr-video --photo-dir /opt/zymyr/logs/photos
 # Required ground link for unattended SITL; faults stop its heartbeat and the run.
