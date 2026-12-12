@@ -49,7 +49,9 @@ def test_m10_student_ros2_api(observer):
                    "student API services did not appear", period=1)
         code, out = call("takeoff")
         assert code == 0 and "success=True" in out, out
-        wait_until(lambda: observer["truth"][-1][4] > ground_z + .6, 60, "Gazebo did not show the takeoff")
+        # Map z counts from the floor to the body (0.22 m on the ground), so a 0.8 m takeoff
+        # lifts the model origin by about 0.58 m in Gazebo.
+        wait_until(lambda: observer["truth"][-1][4] > ground_z + .45, 60, "Gazebo did not show the takeoff")
         evidence["takeoff_z"] = round(observer["truth"][-1][4] - ground_z, 3)
 
         code, out = goal(0.3, 0.3, 0.8)
