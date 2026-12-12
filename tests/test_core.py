@@ -49,6 +49,34 @@ class SafetyTests(unittest.TestCase):
         self.assertAlmostEqual(cmd["target"][0],0,places=5)
         self.assertAlmostEqual(cmd["target"][1],0.5)
 
+    def test_operator_reset_on_ground_clears_estimator_latch_only_then(self):
+        cleared=[]
+        self.backend.clear_estimator_latch=lambda: cleared.append(True)
+        self.fly()
+        with self.assertRaises(FlightError):self.s.reset()   # airborne: latch stays
+        self.assertEqual(cleared,[])
+        self.s.submit(self.session,"land",{},"land");self.advance(8)
+        self.s.reset()
+        self.assertEqual(cleared,[True])
+
+    def test_first_stop_reason_is_kept_when_session_closes(self):
+        self.fly();self.s.stop()
+        self.s.release(self.session)
+        self.assertEqual(self.s.reason,"USER_STOP")
+
+    def test_slow_diagnostics_never_block_the_control_lock(self):
+        # SITL runs 48782146840-era: a slow ROS graph query inside status() held the
+        # supervisor lock, the control tick missed 0.5 s and the backend landed the drone.
+        import threading
+        release=threading.Event();entered=threading.Event()
+        def slow():
+            entered.set();release.wait(5);return {}
+        self.backend.diagnostics=slow
+        worker=threading.Thread(target=self.s.status);worker.start()
+        self.assertTrue(entered.wait(2))
+        self.assertTrue(self.s.lock.acquire(timeout=.2),"status() held the control lock during diagnostics")
+        self.s.lock.release();release.set();worker.join(2)
+
     def test_stop_cannot_be_cancelled_and_reset_requires_disarm(self):
         self.fly();self.s.stop()
         with self.assertRaises(FlightError):self.s.reset()

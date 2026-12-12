@@ -16,6 +16,7 @@ class LessonRecording:
         self.broken = False
         self.commands = []
         self.issues = []
+        self.photos = []
 
     def begin(self, session):
         self.session = session
@@ -24,6 +25,7 @@ class LessonRecording:
         self.broken = False
         self.commands = []
         self.issues = []
+        self.photos = []
 
     def invalidate(self, code):
         self.broken = True
@@ -66,6 +68,15 @@ class LessonRecording:
                 and math.isfinite(age) and 0 <= age <= MARKER_MAX_AGE and len(self.markers) < 1000):
             self.markers.append(dict(id=marker['id'],t=now-age))
 
+    def photo(self, record, now):
+        if self.session is None:
+            return
+        if len(self.photos) >= 200:
+            self.invalidate("PHOTO_CAPACITY")
+            return
+        self.photos.append(dict(t=now-record.get("age", 0), name=record["name"],
+                                position=record.get("position")))
+
     def report(self, lesson, language, complete):
         result = evaluate(lesson,dict(complete=complete and not self.broken,
                         samples=self.samples,markers=self.markers),language)
@@ -91,4 +102,4 @@ class LessonRecording:
                 return [clean(v) for v in value]
             return value
         return json.loads(json.dumps(clean(dict(samples=self.samples,markers=self.markers,
-            commands=self.commands,broken=self.broken,issues=self.issues))))
+            commands=self.commands,photos=self.photos,broken=self.broken,issues=self.issues))))

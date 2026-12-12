@@ -171,7 +171,7 @@ class RunLimits:
 
 # Actions a running student program may perform with its run credential.
 RUN_ACTIONS = frozenset(("acquire", "heartbeat", "release", "command", "result", "status",
-                         "stop", "marker", "led", "lesson_report", "compile_mission"))
+                         "stop", "marker", "led", "photo", "lesson_report", "compile_mission"))
 
 
 class ProgramRun:

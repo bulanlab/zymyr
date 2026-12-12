@@ -87,6 +87,10 @@ class PX4Backend:
         self.t.valid=position_ready(msg, self.attitude_aligned, self.reset_detected)
         self.t.received=time.monotonic()
 
+    def clear_estimator_latch(self):
+        """Called only by Supervisor.reset(), which requires landed and disarmed."""
+        self.reset_detected=False
+
     def estimator(self,msg):
         self.attitude_aligned=bool(msg.cs_tilt_align and msg.cs_yaw_align)
         self.external_position_fused=bool(msg.cs_ev_pos)
@@ -130,27 +134,36 @@ class PX4Backend:
             return result
 
     def diagnostics(self):
-        """Report actual reception state without changing preflight decisions."""
+        """Report actual reception state without changing preflight decisions.
+
+        ROS graph queries (count_publishers) can stall while DDS discovery is busy. They
+        run outside the backend lock and are cached for 2 s, so a status request can never
+        hold up the setpoint timer or the supervisor (whose 0.5 s liveness check would
+        otherwise land the aircraft although nothing is wrong).
+        """
+        names = ((VehicleLocalPosition, "vehicle_local_position"),
+                 (VehicleStatus, "vehicle_status"),
+                 (VehicleLandDetected, "vehicle_land_detected"),
+                 (BatteryStatus, "battery_status"),
+                 (EstimatorStatusFlags, "estimator_status_flags"))
         with self.lock:
             now = time.monotonic()
-            channels = {}
-            for cls, name in ((VehicleLocalPosition, "vehicle_local_position"),
-                              (VehicleStatus, "vehicle_status"),
-                              (VehicleLandDetected, "vehicle_land_detected"),
-                              (BatteryStatus, "battery_status"),
-                              (EstimatorStatusFlags, "estimator_status_flags")):
-                path = topic("out", name, cls)
-                received = self.fresh.get(name)
-                channels[name] = dict(topic=path,
-                    age=None if received is None else now-received,
-                    timestamp=self.stamps.get(name),
-                    publishers=self.node.count_publishers(path))
-            return dict(channels=channels, executor_alive=self.thread.is_alive(),
-                        attitude_aligned=self.attitude_aligned,
-                        external_position_fused=self.external_position_fused,
-                        external_height_fused=self.external_height_fused,
-                        map_observation_fresh=now <= self.map_valid_until,
-                        reset_counters=self.reset_counters)
+            snapshot = {name: (topic("out", name, cls), self.fresh.get(name), self.stamps.get(name))
+                        for cls, name in names}
+            result = dict(executor_alive=self.thread.is_alive(),
+                          attitude_aligned=self.attitude_aligned,
+                          external_position_fused=self.external_position_fused,
+                          external_height_fused=self.external_height_fused,
+                          map_observation_fresh=now <= self.map_valid_until,
+                          reset_counters=self.reset_counters)
+        cache = getattr(self, "_publisher_cache", None)
+        if cache is None or now - cache[0] > 2.0:
+            cache = (now, {name: self.node.count_publishers(path) for name, (path, _, _) in snapshot.items()})
+            self._publisher_cache = cache
+        result["channels"] = {name: dict(topic=path, age=None if received is None else now-received,
+                                         timestamp=stamp, publishers=cache[1][name])
+                              for name, (path, received, stamp) in snapshot.items()}
+        return result
 
     def timestamp(self): return self.node.get_clock().now().nanoseconds//1000
 

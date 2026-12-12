@@ -18,7 +18,7 @@ let programRun=null, blocksPython=null, videoOn=false, videoUrl=null;
 let lang='ru', workspace, revision=0, python='', busy=false, session=null, aborted=false, heartbeat=null;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const colorValues=['red','green','blue','white','off'];
-const fields={takeoff:['z'],land:[],navigate:['x','y','z','speed'],find_marker:['id'],set_yaw:['yaw'],set_led:['color']};
+const fields={takeoff:['z'],land:[],navigate:['x','y','z','speed'],find_marker:['id'],set_yaw:['yaw'],set_led:['color'],photo:[]};
 function message(text){el('message').textContent=text;}
 function markBlock(index){
  const source=sourceMap[index];
@@ -47,7 +47,8 @@ function defineBlocks(){
  ['find_marker',{ru:'Проверить метку %1',kk:'%1 маркерін тексеру',en:'Observe marker %1'}[lang],[numeric('id',1)]],
  ['navigate',ui[lang].navigate,[numeric('x',0),numeric('y',0),numeric('z',.8),numeric('speed',.3)]],
  ['set_yaw',ui[lang].yaw,[numeric('yaw',0)]],
- ['set_led',ui[lang].led,[{type:'field_dropdown',name:'color',options:colorValues.map((v,i)=>[ui[lang].colors[i],v])}]]
+ ['set_led',ui[lang].led,[{type:'field_dropdown',name:'color',options:colorValues.map((v,i)=>[ui[lang].colors[i],v])}]],
+ ['photo',{ru:'Сделать фото',kk:'Суретке түсіру',en:'Take photo'}[lang],[]]
  ];
  for(const [action,label,args] of specs){
   Blockly.Blocks['zymyr_'+action]={init:function(){this.jsonInit({type:'zymyr_'+action,message0:label,args0:args,previousStatement:action==='takeoff'?undefined:null,nextStatement:action==='land'?undefined:null,colour:action==='land'?0:210});}};
@@ -106,6 +107,13 @@ async function check(){
 }
 function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function setBusy(value){busy=value;for(const id of ['run','check','first','square','load','language','token','save','reset','lesson','markerTemplate','runPython','pythonFromBlocks','pythonSource'])el(id).disabled=value;el('workspace').inert=value;}
+async function showPhoto(photo){
+ const response=await fetch('/photo/'+encodeURIComponent(photo.name),{headers:{'Authorization':'Bearer '+el('token').value},cache:'no-store',signal:AbortSignal.timeout(3000)});
+ if(!response.ok)return;
+ const image=el('photo');if(image.dataset.url)URL.revokeObjectURL(image.dataset.url);
+ image.dataset.url=URL.createObjectURL(await response.blob());image.src=image.dataset.url;image.alt=photo.name;image.hidden=false;
+ el('photoStatus').textContent=photo.name+(photo.position?` (${photo.position.x.toFixed(2)}, ${photo.position.y.toFixed(2)}, ${photo.position.z.toFixed(2)})`:'');
+}
 async function refresh(){const status=await api('status');el('state').textContent=JSON.stringify(status,null,2);return status;}
 async function stop(){aborted=true;if(programRun){try{await api('program_stop',{run_id:programRun});}catch(error){}}try{await api('stop');message(ui[lang].stopping);coach('stop');await refresh();}catch(error){message(ui[lang].unknown+' '+error.message);coach('unknown');}}
 async function run(){
@@ -122,6 +130,7 @@ async function run(){
    const {action,...arguments_}=step;
    if(action==='find_marker'){await api('marker',{marker_id:arguments_.id});coach('reached',stepIndex+1);continue;}
    if(action==='set_led'){await api('led',arguments_);continue;}
+   if(action==='photo'){await showPhoto(await api('photo'));continue;}
    const command=await api('command',{name:action,arguments:arguments_,request_id:crypto.randomUUID()});
    coach('waiting',stepIndex+1);
    const deadline=Date.now()+60000;

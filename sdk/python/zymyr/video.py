@@ -5,7 +5,8 @@ these frames; ArUco localisation runs separately in zymyr_bridge.vision_node.
 With PX4, frames come from a separate camera process (zymyr_bridge.camera_feed)
 through one atomically replaced file in a RAM directory such as /dev/shm, so
 image decoding never runs inside the flight-control process. Only the latest
-frame exists; nothing is recorded.
+frame exists; nothing is recorded except frames a program explicitly saves
+with drone.photo() (PhotoStore, bounded).
 """
 from collections import deque
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ import math
 import struct
 import threading
 import time
+import os
 
 MAX_FRAME_BYTES = 2_000_000
 STALE_AFTER = 1.0  # seconds; older frames are refused instead of shown
@@ -267,3 +269,66 @@ class TestCamera:
     def stats(self):
         self.latest()
         return self.buffer.stats()
+
+
+PHOTO_EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/bmp": "bmp"}
+PHOTO_NAME = __import__("re").compile(r"^photo-(\d{4})\.(jpg|png|bmp)$")
+
+
+class PhotoStore:
+    """Bounded store for photos taken through drone.photo().
+
+    Only frames fresher than STALE_AFTER are saved, so a photo always shows what the
+    camera saw at that moment. Count and size limits stop a student loop from filling
+    the disk; the oldest photo is never silently overwritten (the request fails).
+    """
+
+    def __init__(self, directory, max_count=200, max_bytes=60_000_000):
+        self.directory = os.path.abspath(directory)
+        os.makedirs(self.directory, exist_ok=True)
+        self.max_count = max_count
+        self.max_bytes = max_bytes
+        self.lock = threading.Lock()
+        self.items = []
+        self.used = 0
+
+    def take(self, video, position=None):
+        from .core import FlightError
+        item = video.latest() if video is not None else None
+        if item is None:
+            raise FlightError("NO_CAMERA_FRAME", "No camera frame available for a photo")
+        frame, age = item
+        if not math.isfinite(age) or age > STALE_AFTER:
+            raise FlightError("PHOTO_STALE", "Latest camera frame is too old for a photo")
+        extension = PHOTO_EXTENSIONS.get(frame.mime)
+        if extension is None:
+            raise FlightError("PHOTO_FORMAT", "Unsupported camera frame format")
+        with self.lock:
+            if len(self.items) >= self.max_count or self.used + len(frame.data) > self.max_bytes:
+                raise FlightError("PHOTO_CAPACITY", "Photo storage limit reached")
+            index = len(self.items) + 1
+            name = "photo-%04d.%s" % (index, extension)
+            path = os.path.join(self.directory, name)
+            with open(path + ".part", "wb") as handle:
+                handle.write(frame.data)
+            os.replace(path + ".part", path)
+            record = dict(name=name, index=index, mime=frame.mime, width=frame.width, height=frame.height,
+                          bytes=len(frame.data), frame_seq=frame.seq, source=frame.source,
+                          age=round(age, 3), position=position)
+            self.items.append(record)
+            self.used += len(frame.data)
+            return dict(record)
+
+    def read(self, name):
+        if not isinstance(name, str) or not PHOTO_NAME.match(name):
+            return None
+        with self.lock:
+            record = next((item for item in self.items if item["name"] == name), None)
+        if record is None:
+            return None
+        with open(os.path.join(self.directory, name), "rb") as handle:
+            return record, handle.read()
+
+    def list(self):
+        with self.lock:
+            return [dict(item) for item in self.items]
