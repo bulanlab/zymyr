@@ -11,6 +11,7 @@ ROS imports are deferred so the encoder can be unit-tested without ROS 2.
 """
 import argparse
 import os
+import sys
 import time
 import cv2
 import numpy as np
@@ -75,14 +76,17 @@ class FrameWriter:
 class CameraFeed:
     def __init__(self, directory=DEFAULT_DIR, topic="/zymyr/down/image", max_fps=10.0, max_width=640):
         import rclpy
-        from rclpy.qos import qos_profile_sensor_data
+        from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
         from sensor_msgs.msg import Image
         self.rclpy = rclpy
         if not rclpy.ok():
             rclpy.init()
         self.writer = FrameWriter(directory, max_fps, max_width)
         self.node = rclpy.create_node("zymyr_camera_feed")
-        self.node.create_subscription(Image, topic, self.image, qos_profile_sensor_data)
+        # Reliable like vision_node: best-effort delivery dropped most large RGB frames in
+        # SITL. Depth 1 keeps only the newest frame; this process never feeds flight control.
+        self.node.create_subscription(Image, topic, self.image, QoSProfile(
+            depth=1, reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST))
 
     def age(self, msg):
         stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
@@ -103,6 +107,12 @@ def main(argv=None):
     parser.add_argument("--topic", default="/zymyr/down/image")
     parser.add_argument("--fps", type=float, default=10.0)
     parser.add_argument("--width", type=int, default=640)
+    if argv is None:
+        # Accept ROS arguments (e.g. --ros-args -p use_sim_time:=true) after our own.
+        import rclpy
+        from rclpy.utilities import remove_ros_args
+        rclpy.init(args=sys.argv)
+        argv = remove_ros_args(sys.argv)[1:]
     args = parser.parse_args(argv)
     if not (0.5 <= args.fps <= 30 and 64 <= args.width <= 1920):
         parser.error("fps must be 0.5-30 and width 64-1920")

@@ -17,8 +17,9 @@ Metres, seconds, radians. `map` is fixed ENU, centred on the supplied floor map;
 | `set_yaw(yaw)` | Airborne-only yaw goal; arrival includes heading tolerance |
 | `set_led(color,effect='solid')` | red/green/blue/white/off; only solid implemented; asynchronous display request |
 | `find_marker(id)` | Fresh observed marker in supplied map, not an arbitrary unknown marker pose; raises if absent/stale |
+| `photo()` | Save the current downward camera frame on the service and return `Photo(name,width,height,mime,age,position)`; `position` is the pose at that moment or `None` if not valid. Raises `NO_CAMERA_FRAME`, `PHOTO_STALE` (frame older than 1 s) or `PHOTO_CAPACITY` (200 photos / 60 MB per service run) instead of saving an old image. Never used for control. |
 
-`photo()` and asynchronous flight command handles are not implemented. Calling them must not be documented as available. Context exit requests landing if still airborne. A failed context requests stop; the supervisor's client lease independently expires if communication fails. A new session requires reset after landing; this prevents silent restart.
+Asynchronous flight command handles are not implemented. Photos are stored on the service (`--photo-dir`) and shown to the operator at `GET /photo/<name>`; student programs receive only the description. Context exit requests landing if still airborne. A failed context requests stop; the supervisor's client lease independently expires if communication fails. A new session requires reset after landing; this prevents silent restart.
 
 ## Safety implementation boundaries
 

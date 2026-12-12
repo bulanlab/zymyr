@@ -14,6 +14,9 @@ mkdir -p "$XDG_RUNTIME_DIR" /opt/zymyr/logs
 export ZYMYR_TOKEN="${ZYMYR_TOKEN:-$(python3 -c 'import secrets; print(secrets.token_hex(32))')}"
 # SITL-only profile: no physical RC; never copy this setting onto a drone.
 export PX4_PARAM_COM_RC_IN_MODE=4 PX4_PARAM_COM_OF_LOSS_T=0.5 PX4_PARAM_COM_OBL_RC_ACT=4
+# SITL only: allow the battery-failure acceptance test (M04) to inject an empty battery
+# through PX4's own failure command. Thresholds and failsafe actions are unchanged.
+export PX4_PARAM_SYS_FAILURE_EN=1
 export PX4_PARAM_EKF2_OF_CTRL=1 PX4_PARAM_EKF2_RNG_CTRL=2 PX4_PARAM_EKF2_EV_CTRL=3
 # Indoor vision reference: stable ArUco vertical pose anchors height; GNSS is unavailable.
 export PX4_PARAM_EKF2_HGT_REF=3 PX4_PARAM_EKF2_GPS_CTRL=0
@@ -130,9 +133,14 @@ start camera_bridge ros2 run ros_gz_bridge parameter_bridge \
     --ros-args -r /model/x500_flow_0/pose:=/zymyr/truth
 start vision ros2 run zymyr_bridge vision --ros-args -p use_sim_time:=true
 start led ros2 run zymyr_bridge led
-start supervisor python3 -m zymyr.server --backend px4 --log /opt/zymyr/logs/events.json
+# The camera process for the browser view and drone.photo() is NOT started here: on the
+# 4-core CI runner it costs enough CPU (every ~1 MB frame is delivered to it) to open
+# 0.2-0.3 s gaps in the localisation camera stream, which makes EKF restart vision fusion
+# on the ground. sim/checks/test_safety.py starts it only for the photo/video check.
+start supervisor bash /opt/zymyr/sim/container/run_supervisor.sh --backend px4 --log /opt/zymyr/logs/events.json \
+    --video-dir /dev/shm/zymyr-video --photo-dir /opt/zymyr/logs/photos
 # Required ground link for unattended SITL; faults stop its heartbeat and the run.
-start ground_station /opt/px4-build-env/bin/python /opt/zymyr/sim/container/ground_station.py
+start ground_station bash /opt/zymyr/sim/container/run_ground_station.sh /opt/px4-build-env/bin/python /opt/zymyr/sim/container/ground_station.py
 # Capture the exact PX4 ESC transport channel throughout the flight attempt.
 # This observer is diagnostic only and cannot authorize flight or block cleanup.
 timeout --signal=TERM --kill-after=1 150 gz topic -e -t /x500_flow_0/command/motor_speed \

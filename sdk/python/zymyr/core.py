@@ -135,8 +135,11 @@ class Supervisor:
         with self.lock:
             if reason != "LAND_REQUEST":
                 self.recording.invalidate("MISSION_INTERRUPTED")
+            # Keep the first safety cause (e.g. USER_STOP) when a later event such as
+            # closing the session also asks to land; a normal landing may be upgraded.
+            if not self.latched or self.reason in (None, "LAND_REQUEST"):
+                self.reason = reason
             self.latched = True
-            self.reason = reason
             self.finish("failed", reason)
             self.state = "LANDING"
             self.backend.land()
@@ -162,6 +165,12 @@ class Supervisor:
             self.command = None
             self.setpoint = None
             self.airborne_seen = False
+            # An estimator reset seen in flight stops the mission and keeps position
+            # invalid. Once the operator resets on the ground (landed, disarmed, fresh
+            # telemetry checked above) the estimator may be trusted again.
+            clear = getattr(self.backend, "clear_estimator_latch", None)
+            if clear is not None:
+                clear()
 
     def submit(self, session, action, arguments, request_id):
         with self.lock:
@@ -294,10 +303,12 @@ class Supervisor:
                         telemetry_fresh=self.clock()-t.received <= self.limits.telemetry_age,
                         position_valid=t.valid, battery=t.battery, landed=t.landed,
                         armed=t.armed, command=dict(self.command) if self.command else None)
-            diagnostics = getattr(self.backend, "diagnostics", None)
-            if diagnostics is not None:
-                result["diagnostics"] = diagnostics()
-            return result
+        # Diagnostics may query the ROS graph; never do that while holding the lock that
+        # the control loop needs every tick.
+        diagnostics = getattr(self.backend, "diagnostics", None)
+        if diagnostics is not None:
+            result["diagnostics"] = diagnostics()
+        return result
 
     def result(self, session, command_id):
         with self.lock:

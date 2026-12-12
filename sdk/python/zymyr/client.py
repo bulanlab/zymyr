@@ -29,6 +29,18 @@ class Marker:
     source: str
 
 
+@dataclass(frozen=True)
+class Photo:
+    """A camera frame saved by the service. ``position`` is the drone pose at that
+    moment, or None when position was not valid."""
+    name: str
+    width: int
+    height: int
+    mime: str
+    age: float
+    position: object
+
+
 class Drone:
     def __init__(self, endpoint=None, token=None, timeout=60.0):
         self.endpoint = (endpoint or os.environ.get("ZYMYR_URL", "http://127.0.0.1:8080")).rstrip("/")
@@ -147,6 +159,16 @@ class Drone:
 
     def find_marker(self, id):
         return Marker(**self._request("marker", marker_id=id))
+
+    def photo(self):
+        """Save the current camera frame on the service and return its description.
+
+        Fails with PHOTO_STALE or NO_CAMERA_FRAME instead of saving an old image."""
+        result = self._request("photo")
+        position = result.get("position")
+        return Photo(name=result["name"], width=result["width"], height=result["height"],
+                     mime=result["mime"], age=result["age"],
+                     position=Position(**position) if position else None)
 
     def lesson_report(self, lesson, language="ru"):
         """Assess current session evidence before leaving the Drone context."""

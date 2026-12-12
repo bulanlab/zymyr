@@ -145,12 +145,13 @@ class GuardTests(unittest.TestCase):
 
 
 class ServerHarness:
-    def __init__(self, limits=None, video=None, programs=True, user=None):
+    def __init__(self, limits=None, video=None, programs=True, user=None, photos=None):
         self.backend = TestBackend()
         self.supervisor = Supervisor(self.backend)
         self.token = "test-only-credential-not-for-deployment"
         runner = ProgramRunner(self.supervisor, limits, user=user) if (limits or user) else None
-        self.server = make_server(self.supervisor, self.token, 0, runner=runner, video=video, programs=programs)
+        self.server = make_server(self.supervisor, self.token, 0, runner=runner, video=video, programs=programs,
+                                  photos=photos)
         self.url = "http://127.0.0.1:%d" % self.server.server_port
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

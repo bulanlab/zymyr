@@ -13,7 +13,7 @@ def compile_mission(steps, limits=None):
                 raise FlightError('MISSION_FORMAT', 'Expected a command object')
             action = step['action']
             fields = {'takeoff': {'z'}, 'land': set(), 'navigate': {'x','y','z','speed'},
-                      'find_marker': {'id'}, 'set_yaw': {'yaw'}, 'set_led': {'color'}}.get(action)
+                      'find_marker': {'id'}, 'set_yaw': {'yaw'}, 'set_led': {'color'}, 'photo': set()}.get(action)
             if fields is None or set(step) != fields | {'action'}:
                 raise FlightError('MISSION_FORMAT', 'Unknown command or fields')
             if (index == 0) != (action == 'takeoff') or (index == len(steps)-1) != (action == 'land'):
