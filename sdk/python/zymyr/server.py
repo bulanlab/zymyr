@@ -306,22 +306,74 @@ def main():
                          runner=runner, video=video, programs=programs, photos=photos)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    halt = threading.Event()
+    log = EventLog(supervisor, Path(args.log))
+    writer = threading.Thread(target=log.run, args=(halt,), daemon=True)
+    writer.start()
     try:
-        while True:
-            backend.tick()
-            supervisor.tick()
-            path = Path(args.log)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_suffix(".tmp")
-            temporary.write_text(json.dumps(supervisor.events, indent=2))
-            temporary.replace(path)
-            time.sleep(0.02)
+        control_loop(backend, supervisor, halt)
     finally:
+        halt.set()
         if server.runner is not None:
             server.runner.shutdown()
         supervisor.stop("SERVER_EXIT")
         server.shutdown()
         server.server_close()
+        writer.join(timeout=2)
+        log.write()
+
+
+STALL_REPORT_S = 0.25
+
+
+class EventLog:
+    """Writes the event log from its own thread, so slow disks never delay control ticks.
+
+    The PX4 bridge lands the aircraft if the supervisor has not ticked for 0.5 s; writing
+    the whole log inside the control loop every 20 ms let a slow write cause that landing."""
+
+    def __init__(self, supervisor, path, period=0.25):
+        self.supervisor, self.path, self.period = supervisor, path, period
+        self.written = None
+
+    def write(self):
+        with self.supervisor.lock:
+            events = list(self.supervisor.events)
+        marker = (len(events), id(events[-1]) if events else None)
+        if marker == self.written:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(events, indent=2))
+        temporary.replace(self.path)
+        self.written = marker
+
+    def run(self, halt):
+        while not halt.wait(self.period):
+            try:
+                self.write()
+            except OSError as exc:
+                print("EVENT LOG WRITE FAILED: %s" % exc, flush=True)
+
+
+def control_loop(backend, supervisor, halt, period=0.02, clock=time.monotonic):
+    """Tick the backend and supervisor; record any iteration slower than STALL_REPORT_S."""
+    last_report = -1e9
+    previous = None
+    while not halt.is_set():
+        start = clock()
+        gap = 0.0 if previous is None else start - previous
+        previous = start
+        backend.tick()
+        middle = clock()
+        supervisor.tick()
+        end = clock()
+        if max(end - start, gap) > STALL_REPORT_S and end - last_report > 1.0:
+            last_report = end
+            with supervisor.lock:
+                supervisor.event("loop_stall", backend_ms=round((middle - start) * 1000),
+                                 supervisor_ms=round((end - middle) * 1000), gap_ms=round(gap * 1000))
+        halt.wait(period)
 
 
 if __name__ == "__main__":
