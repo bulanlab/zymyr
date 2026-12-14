@@ -19,13 +19,19 @@ class TeacherControl:
     def _digest(self, password):
         return hashlib.pbkdf2_hmac("sha256", password.encode(), self.salt, 600000)
 
-    def update(self, supervisor, password, changes):
+    def verify(self, password):
         # The server serializes attempts and updates under the supervisor lock.
         if self.clock() < self.next_attempt:
             raise FlightError("TEACHER_RATE_LIMIT", "Wait before retrying")
         self.next_attempt = self.clock() + 1.0
         if not isinstance(password, str) or len(password) > 1024 or not hmac.compare_digest(self.digest, self._digest(password)):
             raise FlightError("TEACHER_AUTH", "Invalid teacher password")
+
+    def update(self, supervisor, password, changes, verified=False):
+        # PBKDF2 takes about half a second: callers verify before taking the supervisor
+        # lock (verified=True) so the control loop is never held up by it.
+        if not verified:
+            self.verify(password)
         if not isinstance(changes, dict) or not changes or set(changes) - {"xmin", "xmax", "ymin", "ymax", "height", "speed", "battery_min"}:
             raise FlightError("INVALID_ARGUMENT", "Unsupported limit fields")
         telemetry = supervisor.backend.telemetry()

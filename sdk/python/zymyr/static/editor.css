@@ -201,3 +201,6 @@ pre{margin:0;background:#f3f8fa;border:1px solid var(--line);border-radius:10px;
 .python-mode .go{display:none}
 #stageMap .flown{fill:none;stroke:var(--sun-deep);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;opacity:.8}
 @media(max-width:1400px){.key span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.key input{width:130px}.key input::placeholder{color:var(--muted)}.assess select{max-width:180px}h1 small{display:none}}
+.who{display:flex;align-items:center}
+.who span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.who select{max-width:190px;border:2px solid var(--sun);background:#fff8e0;border-radius:10px;padding:7px 10px;font-weight:700}

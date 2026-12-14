@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import threading
 import time
+from .classroom import ClassJournal, progress as class_progress
 from .core import FlightError, Supervisor
 from .mission import compile_mission
 from .sandbox import RUN_ACTIONS, ProgramRunner
@@ -23,7 +24,8 @@ def assess(supervisor, lesson, language):
         supervisor.state == "LANDED" and not supervisor.command and not t.armed and t.landed and supervisor.reason == "LAND_REQUEST")
 
 
-def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=None, programs=True, photos=None):
+def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=None, programs=True, photos=None,
+                journal=None):
     """Create the loopback API. ``programs`` enables sandboxed student Python;
     ``video`` is an object with latest()/stats() (see zymyr.video)."""
     if len(token) < 24:
@@ -32,6 +34,8 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
         runner = ProgramRunner(supervisor)
     if not programs:
         runner = None
+    if journal is None:
+        journal = ClassJournal()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -96,7 +100,11 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                       "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
                       "/editor.css": ("editor.css", "text/css; charset=utf-8"),
                       "/stage.js": ("stage.js", "text/javascript; charset=utf-8"),
-                      "/code.js": ("code.js", "text/javascript; charset=utf-8")}
+                      "/code.js": ("code.js", "text/javascript; charset=utf-8"),
+                      "/class.js": ("class.js", "text/javascript; charset=utf-8"),
+                      "/teacher": ("teacher.html", "text/html; charset=utf-8"),
+                      "/teacher.js": ("teacher.js", "text/javascript; charset=utf-8"),
+                      "/teacher.css": ("teacher.css", "text/css; charset=utf-8")}
             for asset in ("blockly_compressed.js", "en.js", "ru.js"):
                 assets["/vendor/blockly/" + asset] = ("vendor/blockly/" + asset, "text/javascript; charset=utf-8")
             for asset, mime in (("sprites.png", "image/png"), ("sprites.svg", "image/svg+xml")):
@@ -138,6 +146,9 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                     # Read-only and frequent (the ground monitor polls it): it takes the
                     # supervisor lock only for the snapshot, not for backend diagnostics.
                     return self.respond(200, supervisor.status())
+                if action in ("teacher_limits", "class_roster") and teacher is not None:
+                    # Password hashing is slow; never do it while holding the control lock.
+                    teacher.verify(data.get("password"))
                 with supervisor.lock:
                     if action in ("program_start", "program_status", "program_stop"):
                         if runner is None:
@@ -158,6 +169,7 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                                     and supervisor.recording.session == current.session
                                     and supervisor.state in ("LANDED", "IDLE")):
                                 result["assessment"] = assess(supervisor, result["lesson"], current.language)
+                                journal.record(current.session, result["lesson"], result["assessment"], "python")
                     elif action == "video_status":
                         result = video.stats() if video is not None else dict(available=False, configured=False)
                     elif action == "compile_mission":
@@ -165,13 +177,21 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                     elif action == "teacher_limits":
                         if teacher is None:
                             raise FlightError("TEACHER_DISABLED", "Teacher mode is not configured")
-                        result = teacher.update(supervisor, data.get("password"), data.get("limits"))
+                        result = teacher.update(supervisor, data.get("password"), data.get("limits"), verified=True)
                     elif action == "acquire":
                         result = dict(session=supervisor.acquire())
+                        journal.bind(result["session"])
                         if run is not None:
                             runner.bind_session(run, result["session"])
                     elif action == "status":
                         result = supervisor.status()
+                    elif action == "class_get":
+                        result = journal.snapshot(supervisor.session)
+                        result["progress"] = class_progress(result)
+                    elif action == "class_pilot":
+                        result = dict(pilot=journal.set_pilot(data.get("pilot")))
+                    elif action == "class_roster":
+                        result = dict(roster=journal.set_roster(data.get("roster")))
                     elif action == "stop":
                         supervisor.stop()
                         result = dict(requested=True)
@@ -182,6 +202,7 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                         supervisor.owner(session)
                         if action in ("lesson_report", "attempt_report"):
                             result = assess(supervisor, data.get("lesson"), data.get("language", "ru"))
+                            journal.record(supervisor.recording.session, data.get("lesson"), result, "blocks")
                             if action == "attempt_report":
                                 result = dict(schema_version=1, lesson=data.get("lesson"), assessment=result,
                                     source=type(supervisor.backend).__name__,
@@ -223,6 +244,7 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                             result = dict(requested=True)
                         else:
                             raise FlightError("ACTION", "Unknown action")
+                journal.flush()  # outside the supervisor lock
                 self.respond(200, result)
             except FlightError as exc:
                 self.respond(409, dict(code=exc.code, message=str(exc), step_index=getattr(exc, "step_index", None),
@@ -255,6 +277,8 @@ def main():
                         help="Directory written by the separate camera process (zymyr_bridge camera)")
     parser.add_argument("--photo-dir", default=os.environ.get("ZYMYR_PHOTO_DIR", "artifacts/photos"),
                         help="Where drone.photo() saves frames (bounded count and size)")
+    parser.add_argument("--journal", default=os.environ.get("ZYMYR_JOURNAL", "artifacts/class.json"),
+                        help="Class list and attempt history for the teacher page")
     parser.add_argument("--sandbox-user", default=os.environ.get("ZYMYR_SANDBOX_USER"),
                         help="Run student programs as this unprivileged account (service must start as root)")
     args = parser.parse_args()
@@ -303,7 +327,8 @@ def main():
         else:
             print("STUDENT PYTHON: same account as the service (no OS-level isolation)", flush=True)
     server = make_server(supervisor, os.environ.get("ZYMYR_TOKEN", ""), args.port, teacher,
-                         runner=runner, video=video, programs=programs, photos=photos)
+                         runner=runner, video=video, programs=programs, photos=photos,
+                         journal=ClassJournal(args.journal))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     halt = threading.Event()
