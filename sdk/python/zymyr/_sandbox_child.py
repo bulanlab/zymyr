@@ -156,13 +156,13 @@ def main():
         import http.client, urllib.request, email.parser, email.feedparser, uuid  # noqa: F401,E401
         import zymyr
         from zymyr import sandbox
-        from zymyr.client import Drone, Marker, Position
+        from zymyr.client import Drone, Marker, Position, Telemetry
         from zymyr.core import FlightError
         sandbox.check_source(config["source"])
         code = compile(config["source"], "<student>", "exec", dont_inherit=True)
         facade = types.ModuleType("zymyr", "BULAN ZYMYR student SDK")
         for name, value in dict(Drone=Drone, FlightError=FlightError, Position=Position,
-                                Marker=Marker, __version__=zymyr.__version__).items():
+                                Marker=Marker, Telemetry=Telemetry, __version__=zymyr.__version__).items():
             setattr(facade, name, value)
         modules = dict(math=math, random=random, time=time, zymyr=facade)
         namespace = {"__name__": "__main__", "__builtins__": restricted_builtins(modules)}
