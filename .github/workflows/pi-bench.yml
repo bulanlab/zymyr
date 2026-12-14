@@ -13,8 +13,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install 'pytest>=8,<9'
-      - run: python -m pytest tests/test_pi_bench.py tests/test_pi_release.py -v --junitxml=artifacts/pi-bench-tests.xml
+      - run: python -m pip install 'pytest>=8,<9' 'pyyaml>=6,<7'
+      - run: sudo apt-get install -y --no-install-recommends mtools
+      - run: python -m pytest tests/test_pi_bench.py tests/test_pi_release.py tests/test_make_sd.py -v --junitxml=artifacts/pi-bench-tests.xml
       - name: Verify systemd unit syntax on Linux
         run: systemd-analyze verify image/systemd/zymyr-health.service image/systemd/zymyr-health.timer
       - run: python image/build_bench.py
@@ -23,6 +24,11 @@ jobs:
           python image/release.py build --version 0.1.0 --output artifacts/release-a
           python image/release.py build --version 0.1.0 --output artifacts/release-b
           cmp artifacts/release-a/zymyr-pi-0.1.0.tar.gz artifacts/release-b/zymyr-pi-0.1.0.tar.gz
+      - name: Build the SD boot overlay (flash Ubuntu 24.04 for Pi, copy this onto system-boot)
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -C ci-placeholder -f artifacts/ci-key
+          python image/make_sd.py overlay --version 0.1.0 --ssh-key artifacts/ci-key.pub --output artifacts
+          bash -n artifacts/zymyr-sd-boot-0.1.0/zymyr/firstboot.sh
       - uses: actions/upload-artifact@v4
         with:
           name: pi-bench-payload-not-flight-image
