@@ -31,7 +31,7 @@ class DirectDrone:
 
 class ExampleTests(unittest.TestCase):
     def test_all_examples_finish_landed(self):
-        for name in ("takeoff_land","square","marker_route","find_marker"):
+        for name in ("takeoff_land","square","marker_route","find_marker","patrol"):
             with self.subTest(name=name):
                 drone=DirectDrone()
                 result=importlib.import_module("examples."+name).run(drone)

@@ -40,7 +40,7 @@ def check_junit(path):
     expected |= {('sim.checks.test_student_api', 'test_m10_student_ros2_api'),
                  ('sim.checks.test_readiness', 'test_m11_preflight_and_first_flight_stage')}
     expected |= {('lessons.'+lesson+'.test_'+lesson, 'test_reference_lesson') for lesson in (
-        '01_first_takeoff','02_square','03_find_marker')}
+        '01_first_takeoff','02_square','03_find_marker','04_patrol','05_marker_tour')}
     actual = {(case.get('classname'), case.get('name')) for case in cases}
     bad = [case.get('name') for case in cases
            if any(case.find(tag) is not None for tag in ('failure','error','skipped'))]
