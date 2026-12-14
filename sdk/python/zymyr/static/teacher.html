@@ -1,0 +1,24 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZYMYR · учитель</title><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/teacher.css"></head><body class="teacher">
+<header class="bar">
+ <div class="brand"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="9" cy="9" r="6"/><circle cx="31" cy="9" r="6"/><circle cx="9" cy="31" r="6"/><circle cx="31" cy="31" r="6"/><path d="M13 13l14 14M27 13L13 27"/><rect x="15" y="15" width="10" height="10" rx="3"/></svg><h1>ZYMYR <small id="tTitle"></small></h1></div>
+ <div class="bar-end">
+  <select id="language" aria-label="Language"><option value="ru">Русский</option><option value="kk">Қазақша</option><option value="en">English</option></select>
+  <label class="key"><span id="tokenLabel"></span><input id="token" type="password" autocomplete="off"></label>
+  <a class="panel" href="/editor" id="editorLink"></a>
+ </div>
+</header>
+<main class="tgrid">
+ <section class="now" aria-live="polite">
+  <div class="nowhead"><h2 id="nowTitle"></h2><span id="link" class="pill"></span></div>
+  <p id="nowState" class="big"></p>
+  <dl class="facts"><div><dt id="pilotNowLabel"></dt><dd id="pilotNow">—</dd></div><div><dt id="batteryLabel"></dt><dd id="battery">—</dd></div><div><dt id="heightLabel"></dt><dd id="height">—</dd></div><div><dt id="reasonLabel"></dt><dd id="reason">—</dd></div></dl>
+  <button id="stop"></button>
+  <label class="next"><span id="nextLabel"></span><select id="pilot"></select></label>
+ </section>
+ <section class="progressbox"><div class="head"><h2 id="progressTitle"></h2><button id="csv" type="button"></button></div><div class="scroll"><table id="progress"></table></div><p id="progressEmpty" class="hint"></p></section>
+ <section class="log"><div class="head"><h2 id="logTitle"></h2><select id="filter" aria-label="Filter"></select></div><div class="scroll"><table id="attempts"></table></div></section>
+ <section class="roster"><h2 id="rosterTitle"></h2><p id="rosterHint" class="hint"></p><textarea id="rosterText" rows="10" spellcheck="false"></textarea><label><span id="passwordLabel"></span><input id="password" type="password" autocomplete="off"></label><button id="saveRoster" type="button"></button>
+  <details class="limits"><summary id="limitsTitle"></summary><p id="limitsHint" class="hint"></p><label><span id="limHeightLabel"></span><input id="limHeight" type="number" min="0.3" max="1.5" step="0.1" value="1.5"></label><label><span id="limSpeedLabel"></span><input id="limSpeed" type="number" min="0.1" max="0.5" step="0.1" value="0.5"></label><button id="saveLimits" type="button"></button></details>
+  <p id="message" role="status"></p></section>
+</main>
+<script src="/teacher.js"></script></body></html>

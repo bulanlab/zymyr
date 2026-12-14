@@ -1,0 +1,12 @@
+{
+  "id": "05_marker_tour",
+  "module": "examples.marker_tour",
+  "world": "zymyr_cage",
+  "level": "python",
+  "languages": [
+    "kk",
+    "ru",
+    "en"
+  ],
+  "status": "sitl_checked"
+}

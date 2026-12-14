@@ -17,7 +17,8 @@ def evidence(tmp_path):
                  'test_m03_supervisor_loss_px4_lands_on_its_own'):
         ET.SubElement(suite,'testcase',classname='sim.checks.test_safety',name=name)
     ET.SubElement(suite,'testcase',classname='sim.checks.test_student_api',name='test_m10_student_ros2_api')
-    for lesson in ('01_first_takeoff','02_square','03_find_marker'):
+    ET.SubElement(suite,'testcase',classname='sim.checks.test_readiness',name='test_m11_preflight_and_first_flight_stage')
+    for lesson in ('01_first_takeoff','02_square','03_find_marker','04_patrol','05_marker_tour'):
         ET.SubElement(suite,'testcase',classname='lessons.'+lesson+'.test_'+lesson,name='test_reference_lesson')
     path=tmp_path/'sitl.xml';ET.ElementTree(root).write(path)
     return path,root,suite
@@ -25,7 +26,7 @@ def evidence(tmp_path):
 
 def test_all_required_cases(tmp_path):
     path,_,_=evidence(tmp_path)
-    assert check_junit(path)==20
+    assert check_junit(path)==23
 
 
 @pytest.mark.parametrize('condition',['skipped','failure','error','missing'])
@@ -97,7 +98,7 @@ def test_acceptance_scopes_collection_to_flight_suites(tmp_path, monkeypatch):
     assert command[start:start+2] == ['sim/checks', 'lessons']
     assert '-x' in command and '--capture=tee-sys' in command
     report=json.loads(next(tmp_path.rglob('result.json')).read_text())
-    assert report['tests'] == 20
+    assert report['tests'] == 23
     assert report['status'] == 'automated_checks_passed'
 
 

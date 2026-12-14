@@ -158,8 +158,25 @@ const token=process.env.ZYMYR_TOKEN || 'browser-test-credential-never-for-deploy
   await page.click('#reset');
   await page.click('#modeBlocks');
   assert(await page.locator('#workspace').isVisible());
+  // First-visit guide: not started automatically under automation; "?" replays it.
+  assert(await page.locator('.tour-card').isHidden());
+  await page.click('.tour-help');
+  await page.waitForSelector('.tour-card',{state:'visible'});
+  for(let k=0;k<6&&await page.locator('.tour-card').isVisible();k++)await page.click('.tour-next');
+  assert(await page.locator('.tour-card').isHidden());
+  // Class journal: the pilot picked in the editor is attached to the server's own assessment.
+  await page.evaluate(async t=>{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({action:'class_roster',roster:['Ali','Aru']})});if(!r.ok)throw new Error(await r.text());},token);
+  await page.dispatchEvent('#token','change');
+  await page.waitForSelector('#pilotPick',{state:'visible'});
+  await page.selectOption('#pilotPick','Aru');
+  await page.waitForFunction(async t=>(await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({action:'class_get'})}).then(r=>r.json())).pilot==='Aru',token,{timeout:5000,polling:200});
+  await page.goto(base+'/teacher');
+  await page.fill('#token',token);await page.dispatchEvent('#token','change');
+  // Earlier lessons in this test were assessed by the server and appear in the log.
+  await page.waitForFunction(()=>document.querySelectorAll('#attempts tr').length>1&&[...document.querySelectorAll('#progress td.name')].map(td=>td.textContent).join()==='Ali,Aru',{},{timeout:10000});
+  assert.equal(await page.locator('#pilot').inputValue(),'Aru');
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  fs.writeFileSync('artifacts/web/result.json',JSON.stringify({passed:true,checkedAt:new Date().toISOString(),backend:'kinematic test double, not PX4 SITL',checks:['offline assets','Python export','three languages','invalid height rejected','first mission landed','square aborted and landed','localized coach','height guidance','confirmed completion is not lesson grade','network loss reports unknown','server-owned takeoff lesson report','marker Blockly mission','aborted attempt download','error block highlight and clear','source map in report','sandboxed Python from blocks with lesson report','Python rejected before run','Python program stopped and landed','labelled test-pattern video refreshes','cage view route','Python mode completion','error line marked'],pageErrors:errors,externalRequests:external},null,2));
+  fs.writeFileSync('artifacts/web/result.json',JSON.stringify({passed:true,checkedAt:new Date().toISOString(),backend:'kinematic test double, not PX4 SITL',checks:['offline assets','Python export','three languages','invalid height rejected','first mission landed','square aborted and landed','localized coach','height guidance','confirmed completion is not lesson grade','network loss reports unknown','server-owned takeoff lesson report','marker Blockly mission','aborted attempt download','error block highlight and clear','source map in report','sandboxed Python from blocks with lesson report','Python rejected before run','Python program stopped and landed','labelled test-pattern video refreshes','cage view route','Python mode completion','error line marked','class journal and teacher page','first-visit guide'],pageErrors:errors,externalRequests:external},null,2));
   console.log('Editor checks passed on test double');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

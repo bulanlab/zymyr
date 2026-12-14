@@ -5,9 +5,9 @@
 // logic in editor.js (run, stop, checks) is unchanged.
 (()=>{
  const T={
-  ru:{blocks:'Блоки',python:'Python',api:'Команды дрона',insert:'Вставить',errorAt:'Ошибка в строке',complete:'Tab — вставить, Esc — закрыть'},
-  kk:{blocks:'Блоктар',python:'Python',api:'Дрон командалары',insert:'Қою',errorAt:'Қате жол',complete:'Tab — қою, Esc — жабу'},
-  en:{blocks:'Blocks',python:'Python',api:'Drone commands',insert:'Insert',errorAt:'Error on line',complete:'Tab to insert, Esc to close'}};
+  ru:{starter:'Заготовка урока',blocks:'Блоки',python:'Python',api:'Команды дрона',insert:'Вставить',errorAt:'Ошибка в строке',complete:'Tab — вставить, Esc — закрыть'},
+  kk:{starter:'Сабақ дайындамасы',blocks:'Блоктар',python:'Python',api:'Дрон командалары',insert:'Қою',errorAt:'Қате жол',complete:'Tab — қою, Esc — жабу'},
+  en:{starter:'Starter code',blocks:'Blocks',python:'Python',api:'Drone commands',insert:'Insert',errorAt:'Error on line',complete:'Tab to insert, Esc to close'}};
  // name, signature, snippet, description per language
  const API=[
   ['takeoff','takeoff(z)','takeoff(z=0.8)',{ru:'Взлететь на высоту z метров',kk:'z метр биіктікке көтерілу',en:'Take off to z metres'}],
@@ -23,6 +23,8 @@
   ['photo','photo()','photo()',{ru:'Сделать снимок камерой',kk:'Камерамен түсіру',en:'Take a camera photo'}],
   ['land','land()','land()',{ru:'Приземлиться',kk:'Қону',en:'Land'}],
   ['emergency_stop','emergency_stop()','emergency_stop()',{ru:'Срочно сесть',kk:'Шұғыл қону',en:'Land now'}]];
+ // Starter programs for the Python lessons; tests/test_lessons_python.py keeps them equal to lessons/*/starter.py.
+ const STARTERS={"04_patrol": "\"\"\"Lesson 04: patrol. Fly the square twice using a loop instead of copying commands.\"\"\"\nfrom zymyr import Drone\n\nCORNERS = [(0.6, 0.0), (0.6, -0.6), (0.0, -0.6), (0.0, 0.0)]\n\nwith Drone() as drone:\n    drone.takeoff(z=0.8)\n    for lap in range(2):\n        # TODO: visit every corner in CORNERS with drone.navigate(x, y, 0.8, speed=0.3)\n        print(\"lap\", lap + 1)\n    drone.land()\n", "05_marker_tour": "\"\"\"Lesson 05: marker tour. Visit markers 1 and 2, confirm each with the camera.\"\"\"\nfrom zymyr import Drone\n\nSTOPS = {1: (0.6, 0.6), 2: (-0.6, 0.6)}\n\nwith Drone() as drone:\n    drone.takeoff(z=0.8)\n    for marker_id, (x, y) in STOPS.items():\n        drone.navigate(x, y, 0.8, speed=0.3)\n        marker = drone.wait_for_marker(marker_id, timeout=5)\n        # TODO: if marker is None, turn the light red and stop the tour (break)\n        # TODO: otherwise fly to marker.x, marker.y and turn the light green\n    drone.navigate(0.0, 0.0, 0.8, speed=0.3)\n    drone.land()\n"};
  const el=id=>document.getElementById(id);
  const lang=()=>T[el('language').value]?el('language').value:'ru';
  const ta=el('pythonSource');
@@ -145,6 +147,12 @@
    li.appendChild(b);return li;}));
  }
 
+ // ---- lesson starter for Python lessons
+ const starterBtn=document.createElement('button');starterBtn.type='button';starterBtn.id='pythonStarter';
+ el('pythonFromBlocks').before(starterBtn);
+ function starterState(){starterBtn.hidden=!STARTERS[el('lesson').value];}
+ starterBtn.onclick=()=>{const code=STARTERS[el('lesson').value];if(code&&!ta.disabled){ta.value=code;ta.focus();}};
+ el('lesson').addEventListener('change',starterState);
  // ---- Blocks / Python mode
  const modes=document.createElement('div');modes.className='modes';modes.setAttribute('role','group');
  const mb=document.createElement('button');mb.id='modeBlocks';const mp=document.createElement('button');mp.id='modePython';
@@ -160,7 +168,7 @@
   render();
  }
  mb.onclick=()=>setMode(false);mp.onclick=()=>setMode(true);
- function texts(){mb.textContent=T[lang()].blocks;mp.textContent=T[lang()].python;drawRef();el('token').placeholder=el('tokenLabel').textContent;}
+ function texts(){mb.textContent=T[lang()].blocks;mp.textContent=T[lang()].python;starterBtn.textContent=T[lang()].starter;starterState();drawRef();el('token').placeholder=el('tokenLabel').textContent;}
  el('language').addEventListener('change',()=>setTimeout(texts));
  texts();render();
  let saved='blocks';try{saved=localStorage.getItem('zymyr-mode')||'blocks';}catch{}
