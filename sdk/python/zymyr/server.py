@@ -102,6 +102,7 @@ def make_server(supervisor, token, port=8080, teacher=None, runner=None, video=N
                       "/stage.js": ("stage.js", "text/javascript; charset=utf-8"),
                       "/code.js": ("code.js", "text/javascript; charset=utf-8"),
                       "/class.js": ("class.js", "text/javascript; charset=utf-8"),
+                      "/tour.js": ("tour.js", "text/javascript; charset=utf-8"),
                       "/teacher": ("teacher.html", "text/html; charset=utf-8"),
                       "/teacher.js": ("teacher.js", "text/javascript; charset=utf-8"),
                       "/teacher.css": ("teacher.css", "text/css; charset=utf-8")}
